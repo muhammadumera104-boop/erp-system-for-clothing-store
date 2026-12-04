@@ -228,6 +228,21 @@ describe('ERP workflows', () => {
     await denied(cashier.rows('product_variants'));
     await expect(cashier.call('createSale', { items: [{ variantId: ids.variant, qty: 1 }] })).rejects.toThrow(/not active|permission|authenticat/i);
   });
+
+  it('locks out whoever pre-registered an email before it was given a login', async () => {
+    const squatter = client('squatter');
+    const emp = await admin.call('saveEmployee', { name: 'New Hire', phone: '0300', jobTitle: 'cashier', joiningDate: today, salary: 30000, salaryType: 'monthly' });
+    const cust = await admin.call('saveCustomer', { name: 'Walk In', phone: '0302' });
+    for (const [email, grant] of [
+      ['hire@example.test', () => admin.call('createStaffUser', { employeeId: emp.id, email: 'hire@example.test', role: 'cashier' })],
+      ['walkin@example.test', () => admin.call('inviteCustomer', { customerId: cust.id, email: 'walkin@example.test' })],
+    ] as const) {
+      await createUserWithEmailAndPassword(squatter.auth, email, PASSWORD);
+      await signOut(squatter.auth);
+      await grant();
+      await expect(signInWithEmailAndPassword(squatter.auth, email, PASSWORD)).rejects.toThrow(/wrong-password|invalid-credential/);
+    }
+  });
 });
 
 describe('Vercel server adapter', () => {

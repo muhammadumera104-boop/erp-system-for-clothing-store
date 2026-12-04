@@ -5,6 +5,7 @@ import { getFirestore as getFirestore2 } from "firebase-admin/firestore";
 import { HttpsError as HttpsError3 } from "firebase-functions/v2/https";
 
 // functions/src/index.ts
+import { randomBytes } from "node:crypto";
 import { cert, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { FieldValue } from "firebase-admin/firestore";
@@ -1130,6 +1131,11 @@ async function ensureAuthUser(email2, displayName) {
     return { user: await getAuth().createUser({ email: email2, displayName }), created: true };
   }
 }
+async function lockUnverified(user) {
+  if (user.emailVerified) return;
+  await getAuth().updateUser(user.uid, { password: randomBytes(32).toString("base64url") });
+  await getAuth().revokeRefreshTokens(user.uid);
+}
 var accountActions = {
   createStaffUser: {
     schema: z4.object({ employeeId: id, email, role: staffRole }),
@@ -1139,6 +1145,7 @@ var accountActions = {
       const { user } = await ensureAuthUser(d.email, emp.name);
       const profile = (await db().doc(`users/${user.uid}`).get()).data();
       if (profile) fail("This email already has an account", "already-exists");
+      await lockUnverified(user);
       await setRole(user.uid, d.role, { empId: d.employeeId });
       await run(actor, async (u) => {
         u.set(`users/${user.uid}`, { email: d.email, name: emp.name, role: d.role, empId: d.employeeId, active: true, createdAt: now() });
@@ -1162,6 +1169,7 @@ var accountActions = {
       if (customer.uid) fail("This customer already has a login");
       const { user } = await ensureAuthUser(d.email, customer.name);
       if ((await db().doc(`users/${user.uid}`).get()).exists) fail("This email already has an account", "already-exists");
+      await lockUnverified(user);
       await setRole(user.uid, "customer", { customerId: d.customerId });
       await run(actor, async (u) => {
         u.set(`users/${user.uid}`, { email: d.email, name: customer.name, role: "customer", customerId: d.customerId, active: true, createdAt: now() });

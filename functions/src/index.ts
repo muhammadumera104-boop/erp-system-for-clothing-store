@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { cert, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue } from 'firebase-admin/firestore';
@@ -34,6 +35,16 @@ async function ensureAuthUser(email: string, displayName: string) {
   }
 }
 
+/**
+ * Anyone can sign up with any address. Before an existing, unproven login is given a role, replace its
+ * password and end its sessions, so only whoever reads that mailbox can get in (password-reset email).
+ */
+async function lockUnverified(user: { uid: string; emailVerified: boolean }) {
+  if (user.emailVerified) return;
+  await getAuth().updateUser(user.uid, { password: randomBytes(32).toString('base64url') });
+  await getAuth().revokeRefreshTokens(user.uid);
+}
+
 /** Actions that touch Firebase Auth and therefore cannot live inside a Firestore transaction. */
 const accountActions: Record<string, { schema: z.ZodTypeAny; handle: (actor: Actor, d: any) => Promise<unknown> }> = {
   createStaffUser: {
@@ -44,6 +55,7 @@ const accountActions: Record<string, { schema: z.ZodTypeAny; handle: (actor: Act
       const { user } = await ensureAuthUser(d.email, emp!.name);
       const profile = (await db().doc(`users/${user.uid}`).get()).data();
       if (profile) fail('This email already has an account', 'already-exists');
+      await lockUnverified(user);
       await setRole(user.uid, d.role, { empId: d.employeeId });
       await run(actor, async (u) => {
         u.set(`users/${user.uid}`, { email: d.email, name: emp!.name, role: d.role, empId: d.employeeId, active: true, createdAt: now() });
@@ -68,6 +80,7 @@ const accountActions: Record<string, { schema: z.ZodTypeAny; handle: (actor: Act
       if (customer!.uid) fail('This customer already has a login');
       const { user } = await ensureAuthUser(d.email, customer!.name);
       if ((await db().doc(`users/${user.uid}`).get()).exists) fail('This email already has an account', 'already-exists');
+      await lockUnverified(user);
       await setRole(user.uid, 'customer', { customerId: d.customerId });
       await run(actor, async (u) => {
         u.set(`users/${user.uid}`, { email: d.email, name: customer!.name, role: 'customer', customerId: d.customerId, active: true, createdAt: now() });
