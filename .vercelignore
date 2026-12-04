@@ -1,0 +1,6 @@
+.tools
+node_modules
+functions/node_modules
+emulator-data
+backups
+*.docx

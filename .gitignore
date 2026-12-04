@@ -1,0 +1,24 @@
+node_modules/
+dist/
+functions/lib/
+.tools/
+.env
+.env.*
+!.env.example
+*-debug.log
+.firebase/
+emulator-data/
+serviceAccount*.json
+*service-account*.json
+backups/
+.vercel
+
+# private documents and local tooling
+*.docx
+.tools/
+emulator-data/
+*-debug.log
+.env
+.env.local
+functions/.env
+.vercel/

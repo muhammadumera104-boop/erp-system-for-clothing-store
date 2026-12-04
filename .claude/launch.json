@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "erp-emulator", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev:emu"], "port": 5173 }
+  ]
+}

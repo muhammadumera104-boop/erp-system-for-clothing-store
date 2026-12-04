@@ -1,0 +1,18 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function role() { return request.auth.token.role; }
+    function image() { return request.resource.size < 5 * 1024 * 1024 && request.resource.contentType.matches('image/.*'); }
+    function receipt() { return request.resource.size < 5 * 1024 * 1024 && request.resource.contentType.matches('image/.*|application/pdf'); }
+
+    match /products/{file} {
+      allow read: if request.auth != null && role() != 'customer';
+      allow create: if request.auth != null && role() in ['admin','manager','inventory'] && image();
+    }
+    match /receipts/{file} {
+      allow read: if request.auth != null && role() in ['admin','manager','accountant'];
+      allow create: if request.auth != null && role() in ['admin','manager','accountant'] && receipt();
+    }
+    match /{allPaths=**} { allow read, write: if false; }
+  }
+}
