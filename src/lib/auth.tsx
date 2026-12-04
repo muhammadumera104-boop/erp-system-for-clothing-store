@@ -1,10 +1,9 @@
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
-import { httpsCallable } from 'firebase/functions';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { can, DEFAULT_SETTINGS, type Role, type Settings } from '../../shared/domain';
-import { errorText } from './api';
+import { call, errorText } from './api';
 import { useDoc } from './data';
-import { auth, functions } from './firebase';
+import { auth } from './firebase';
 
 export interface Profile { role: Role; name: string; email: string; active: boolean; empId?: string; customerId?: string }
 type Status = 'loading' | 'out' | 'verify' | 'ready' | 'error';
@@ -28,7 +27,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await user.reload();
       await user.getIdToken(true);
-      const r = (await httpsCallable(functions, 'session')({ ...pendingSignup, ...data })).data as { status: string; refresh?: boolean };
+      const r = await call<{ status: string; refresh?: boolean }>('session', { ...pendingSignup, ...data });
       pendingSignup = {};
       if (r.refresh) await user.getIdToken(true);
       setState({ status: r.status === 'verify_email' ? 'verify' : 'ready', user, error: '' });

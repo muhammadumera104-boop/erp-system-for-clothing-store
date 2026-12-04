@@ -10,6 +10,8 @@
     "@zxing/browser": "^0.2.1",
     "@zxing/library": "^0.23.0",
     "firebase": "^13.4.0",
+    "firebase-admin": "^14.5.1",
+    "firebase-functions": "^7.4.0",
     "jsbarcode": "^3.12.3",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
@@ -20,7 +22,8 @@
     "react-router-dom": "^7.18.7",
     "recharts": "^3.11.3",
     "three": "^0.187.0",
-    "write-excel-file": "^4.1.1"
+    "write-excel-file": "^4.1.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^6.0.0",
@@ -33,17 +36,22 @@
     "firebase-tools": "^15.38.1",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "esbuild": "^0.28.2"
   },
   "scripts": {
     "dev": "vite",
     "dev:emu": "vite --mode emulator",
-    "build": "tsc && vite build",
+    "build": "tsc && npm run build:api && vite build",
     "preview": "vite preview",
     "typecheck": "tsc && tsc -p functions",
     "build:functions": "npm --prefix functions run build",
     "emulators": "npm run build:functions && node scripts/emulators.mjs start",
     "test": "vitest run tests/unit.test.ts",
-    "test:emu": "npm run build:functions && node scripts/emulators.mjs exec \"vitest run tests/emulator.test.ts\""
+    "test:emu": "npm run build:functions && npm run build:api && node scripts/emulators.mjs exec \"vitest run tests/emulator.test.ts\"",
+    "build:api": "esbuild server/vercel.ts --bundle --platform=node --format=esm --target=node22 --outfile=api/rpc.js --external:firebase-admin --external:firebase-functions --external:zod"
+  },
+  "engines": {
+    "node": "22.x"
   }
 }

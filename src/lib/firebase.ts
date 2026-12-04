@@ -22,6 +22,9 @@ export const app = initializeApp(emulated ? { ...config, apiKey: 'demo-key', pro
 const siteKey = import.meta.env.VITE_APPCHECK_SITE_KEY;
 if (siteKey && !emulated) initializeAppCheck(app, { provider: new ReCaptchaV3Provider(siteKey), isTokenAutoRefreshEnabled: true });
 
+// Storage needs the paid Firebase plan, so uploads are off unless switched on.
+export const uploadsEnabled = emulated || import.meta.env.VITE_UPLOADS === 'true';
+
 export const auth = getAuth(app);
 export const db = getFirestore(app);
 export const functions = getFunctions(app, 'asia-south1');

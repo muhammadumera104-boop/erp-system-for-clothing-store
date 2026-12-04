@@ -22,3 +22,6 @@ emulator-data/
 .env.local
 functions/.env
 .vercel/
+# service account keys must never be committed
+*serviceaccount*.json
+*firebase-adminsdk*.json

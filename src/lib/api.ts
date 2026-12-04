@@ -1,12 +1,23 @@
 import { httpsCallable } from 'firebase/functions';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
-import { functions, storage } from './firebase';
+import { auth, emulated, functions, storage } from './firebase';
 
 export const newRequestId = (): string => crypto.randomUUID();
 
+/** Runs a server function: Cloud Functions emulator locally, the Vercel function when live. */
+export async function call<T = any>(name: 'erp' | 'session' | 'updateMyProfile', data: object): Promise<T> {
+  if (emulated) return (await httpsCallable(functions, name, { timeout: 120000 })(data)).data as T;
+  const token = await auth.currentUser?.getIdToken();
+  const res = await fetch('/api/rpc', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token ?? ''}` }, body: JSON.stringify({ name, data }) })
+    .catch(() => { throw new Error('Cannot reach the server. Check your internet connection.'); });
+  const body = await res.json().catch(() => null);
+  if (!res.ok || !body || body.error) throw new Error(body?.error?.message ?? 'The server is not available.');
+  return body.result as T;
+}
+
 /** Calls a trusted server action. Pass the same requestId on retries to avoid duplicates. */
 export async function api<T = any>(action: string, data: object = {}, requestId = newRequestId()): Promise<T> {
-  return (await httpsCallable(functions, 'erp', { timeout: 120000 })({ action, data, requestId })).data as T;
+  return call<T>('erp', { action, data, requestId });
 }
 
 export async function upload(folder: 'products' | 'receipts', file: File) {

@@ -1,14 +1,14 @@
 import { sendEmailVerification } from 'firebase/auth';
-import { httpsCallable } from 'firebase/functions';
 import { Download, LogOut } from 'lucide-react';
 import { useState } from 'react';
 import { sum } from '../../shared/domain';
 import { PrefButtons } from '../components/Layout';
 import { Badge, col, FormModal, Stat, Table, Tabs, useRun } from '../components/ui';
+import { call } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useDoc, useRows, type Row } from '../lib/data';
 import { invoiceSlip, slipPdf } from '../lib/export';
-import { auth, functions } from '../lib/firebase';
+import { auth } from '../lib/firebase';
 import { dmy, rs } from '../lib/format';
 import { useT } from '../lib/i18n';
 
@@ -53,7 +53,7 @@ export default function CustomerPortal() {
         </section>}
         {editing && me && <FormModal title="My profile" onClose={() => setEditing(false)} initial={me}
           fields={[{ name: 'name', label: 'Name', required: true }, { name: 'phone', label: 'Phone' }, { name: 'whatsapp', label: 'WhatsApp' }, { name: 'address', label: 'Address', full: true }]}
-          submit={(v) => httpsCallable(functions, 'updateMyProfile')({ name: v.name, phone: v.phone ?? '', whatsapp: v.whatsapp ?? '', address: v.address ?? '' })} />}
+          submit={(v) => call('updateMyProfile', { name: v.name, phone: v.phone ?? '', whatsapp: v.whatsapp ?? '', address: v.address ?? '' })} />}
       </main>
     </div>
   );

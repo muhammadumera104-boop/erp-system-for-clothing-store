@@ -4,3 +4,5 @@ functions/node_modules
 emulator-data
 backups
 *.docx
+.env*
+*firebase-adminsdk*.json

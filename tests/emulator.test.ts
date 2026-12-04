@@ -229,3 +229,29 @@ describe('ERP workflows', () => {
     await expect(cashier.call('createSale', { items: [{ variantId: ids.variant, qty: 1 }] })).rejects.toThrow(/not active|permission|authenticat/i);
   });
 });
+
+describe('Vercel server adapter', () => {
+  const invoke = async (headers: Record<string, string>, body?: object, method = 'POST') => {
+    // @ts-expect-error generated bundle without types
+    const { default: handler } = await import('../api/rpc.js');
+    let status = 0, json: any;
+    const res = { setHeader() {}, status(s: number) { status = s; return this; }, json(b: unknown) { json = b; } };
+    await handler({ method, headers, body }, res);
+    return { status, json };
+  };
+  const bearer = async (c: typeof admin) => ({ authorization: `Bearer ${await c.auth.currentUser!.getIdToken(true)}` });
+
+  it('rejects calls without a valid token', async () => {
+    expect((await invoke({}, { name: 'erp', data: {} })).status).toBe(401);
+    expect((await invoke({ authorization: 'Bearer forged' }, { name: 'session', data: {} })).status).toBe(401);
+    expect((await invoke({}, undefined, 'GET')).status).toBe(401);
+  });
+  it('enforces roles and runs actions for signed-in users', async () => {
+    const data = { action: 'saveSupplier', data: { name: 'Adapter Supplier' }, requestId: 'adapter-supplier-1' };
+    expect((await invoke(await bearer(customer), { name: 'erp', data })).status).toBe(403);
+    const ok = await invoke(await bearer(admin), { name: 'erp', data });
+    expect(ok.status).toBe(200);
+    expect(ok.json.result).toBeTruthy();
+    expect((await invoke(await bearer(admin), { name: 'session', data: {} })).json.result.role).toBe('admin');
+  });
+});

@@ -1,4 +1,4 @@
-import { initializeApp } from 'firebase-admin/app';
+import { cert, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue } from 'firebase-admin/firestore';
 import { setGlobalOptions } from 'firebase-functions/v2';
@@ -11,7 +11,9 @@ import { trade } from './handlers/trade';
 import { ops } from './handlers/ops';
 import { ACTIONS, DEFAULT_ACCOUNTS, DEFAULT_SETTINGS, money, pkDate, sum, type Role } from '../../shared/domain';
 
-initializeApp();
+// Outside Google Cloud (Vercel) the service account comes from a secret environment variable.
+const serviceAccount = process.env.FIREBASE_SERVICE_ACCOUNT;
+initializeApp(serviceAccount ? { credential: cert(JSON.parse(serviceAccount)) } : undefined);
 setGlobalOptions({ region: 'asia-south1', maxInstances: 10 });
 
 const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'muhammadumera104@gmail.com').toLowerCase();
@@ -263,8 +265,9 @@ export const updateMyProfile = onCall({ enforceAppCheck: ENFORCE_APP_CHECK, cors
 });
 
 /** Automated daily closing summary at 23:55 Pakistan time, plus overdue and salary reminders. */
-export const dailyClosing = onSchedule({ schedule: '55 23 * * *', timeZone: 'Asia/Karachi' }, async () => {
-  const date = pkDate();
+export const dailyClosing = onSchedule({ schedule: '55 23 * * *', timeZone: 'Asia/Karachi' }, () => closeDay(pkDate()));
+
+export async function closeDay(date: string) {
   const get = async (col: string) => (await db().collection(col).where('date', '==', date).get()).docs.map((d) => d.data());
   const [sales, expenses, returns, txs] = await Promise.all([get('sales'), get('expenses'), get('returns'), get('financial_transactions')]);
   await db().doc(`daily_closings/${date}`).set({
@@ -279,4 +282,4 @@ export const dailyClosing = onSchedule({ schedule: '55 23 * * *', timeZone: 'Asi
     db().doc(`notifications/${id}`).set({ type: id.split('_')[0], title, body, link, audience: ['admin', 'manager'], readBy: [], createdAt: now(), date });
   if (overdue.length) await notify(`overdue_${date}`, 'Overdue alterations', `${overdue.length} alteration(s) are past the expected delivery date`, '/app/alterations');
   if (Number(date.slice(8)) === settings.salaryDay) await notify(`salary_${date}`, 'Salaries due', 'Generate and approve this period’s payroll', '/app/salaries');
-});
+}
