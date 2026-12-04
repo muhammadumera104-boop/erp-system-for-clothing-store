@@ -5,7 +5,7 @@ import { auth, emulated, functions, storage } from './firebase';
 export const newRequestId = (): string => crypto.randomUUID();
 
 /** Runs a server function: Cloud Functions emulator locally, the Vercel function when live. */
-export async function call<T = any>(name: 'erp' | 'session' | 'updateMyProfile', data: object): Promise<T> {
+export async function call<T = any>(name: 'erp' | 'session' | 'updateMyProfile' | 'uploadSignature', data: object): Promise<T> {
   if (emulated) return (await httpsCallable(functions, name, { timeout: 120000 })(data)).data as T;
   const token = await auth.currentUser?.getIdToken();
   const res = await fetch('/api/rpc', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token ?? ''}` }, body: JSON.stringify({ name, data }) })
@@ -22,6 +22,17 @@ export async function api<T = any>(action: string, data: object = {}, requestId 
 
 export async function upload(folder: 'products' | 'receipts', file: File) {
   if (file.size > 5 * 1024 * 1024) throw new Error('File must be smaller than 5 MB');
+  // Live site: Cloudinary, using a short-lived signature from the server. Emulator: Firebase Storage.
+  if (!emulated) {
+    const { cloudName, fields } = await call<{ cloudName: string; fields: Record<string, string> }>('uploadSignature', { folder });
+    const form = new FormData();
+    for (const [k, v] of Object.entries(fields)) form.append(k, v);
+    form.append('file', file);
+    const res = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/auto/upload`, { method: 'POST', body: form });
+    const body = await res.json().catch(() => null);
+    if (!res.ok || !body?.secure_url) throw new Error(body?.error?.message ?? 'Upload failed');
+    return body.secure_url as string;
+  }
   const target = ref(storage, `${folder}/${crypto.randomUUID()}-${file.name.replace(/[^\w.-]/g, '_')}`);
   await uploadBytes(target, file, { contentType: file.type });
   return getDownloadURL(target);

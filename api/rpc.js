@@ -1,5 +1,7 @@
 // server/vercel.ts
+import { createHash } from "node:crypto";
 import { getAuth as getAuth2 } from "firebase-admin/auth";
+import { getFirestore as getFirestore2 } from "firebase-admin/firestore";
 import { HttpsError as HttpsError3 } from "firebase-functions/v2/https";
 
 // functions/src/index.ts
@@ -70,6 +72,7 @@ var ACTIONS = {
   closeCash: [...COUNTER, "accountant"],
   markRead: STAFF
 };
+var can = (role, action) => !!role && !!ACTIONS[action]?.includes(role);
 var PAYMENT_METHODS = ["cash", "bank", "card", "jazzcash", "easypaisa", "other"];
 var METHOD_ACCOUNT = { cash: "cash", bank: "bank", card: "bank", jazzcash: "jazzcash", easypaisa: "easypaisa", other: "cash" };
 var DEFAULT_ACCOUNTS = [
@@ -1379,7 +1382,20 @@ async function closeDay(date2) {
 }
 
 // server/vercel.ts
-var functions = { erp, session, updateMyProfile };
+var uploadSignature = {
+  async run({ auth, data }) {
+    const kind = data?.folder;
+    if (kind !== "products" && kind !== "receipts") throw new HttpsError3("invalid-argument", "Unknown upload type");
+    const profile = (await getFirestore2().doc(`users/${auth.uid}`).get()).data();
+    if (!profile?.active || !can(profile.role, kind === "products" ? "saveProduct" : "addExpense")) throw new HttpsError3("permission-denied", "You do not have permission to upload this");
+    const { CLOUDINARY_CLOUD_NAME: cloudName, CLOUDINARY_API_KEY: apiKey, CLOUDINARY_API_SECRET: secret } = process.env;
+    if (!cloudName || !apiKey || !secret) throw new HttpsError3("failed-precondition", "Image uploads are not configured yet");
+    const params = { allowed_formats: "jpg,jpeg,png,webp,pdf", folder: `erp/${kind}`, timestamp: String(Math.floor(Date.now() / 1e3)) };
+    const signature = createHash("sha1").update(Object.entries(params).map(([k, v]) => `${k}=${v}`).join("&") + secret).digest("hex");
+    return { cloudName, fields: { ...params, api_key: apiKey, signature } };
+  }
+};
+var functions = { erp, session, updateMyProfile, uploadSignature };
 var STATUS = { "invalid-argument": 400, unauthenticated: 401, "permission-denied": 403, "not-found": 404, "already-exists": 409, "failed-precondition": 412, internal: 500 };
 async function handler(req2, res) {
   res.setHeader("Cache-Control", "no-store");

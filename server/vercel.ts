@@ -1,11 +1,32 @@
 // Free-plan server: runs the same server actions as the Cloud Functions inside a Vercel function.
 // Bundled into api/rpc.js by `npm run build:api`.
+import { createHash } from 'node:crypto';
 import { getAuth } from 'firebase-admin/auth';
+import { getFirestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { closeDay, erp, session, updateMyProfile } from '../functions/src/index';
-import { addDays, pkDate } from '../shared/domain';
+import { addDays, can, pkDate } from '../shared/domain';
 
-const functions: Record<string, { run: (request: any) => any }> = { erp, session, updateMyProfile };
+/**
+ * Signs one direct-to-Cloudinary upload for staff who may save that kind of record.
+ * The API secret stays on the server; only the signature goes to the browser.
+ */
+const uploadSignature = {
+  async run({ auth, data }: { auth: { uid: string }; data: any }) {
+    const kind = data?.folder;
+    if (kind !== 'products' && kind !== 'receipts') throw new HttpsError('invalid-argument', 'Unknown upload type');
+    const profile = (await getFirestore().doc(`users/${auth.uid}`).get()).data();
+    if (!profile?.active || !can(profile.role, kind === 'products' ? 'saveProduct' : 'addExpense')) throw new HttpsError('permission-denied', 'You do not have permission to upload this');
+    const { CLOUDINARY_CLOUD_NAME: cloudName, CLOUDINARY_API_KEY: apiKey, CLOUDINARY_API_SECRET: secret } = process.env;
+    if (!cloudName || !apiKey || !secret) throw new HttpsError('failed-precondition', 'Image uploads are not configured yet');
+    // Parameters must stay in alphabetical order: Cloudinary signs them that way.
+    const params = { allowed_formats: 'jpg,jpeg,png,webp,pdf', folder: `erp/${kind}`, timestamp: String(Math.floor(Date.now() / 1000)) };
+    const signature = createHash('sha1').update(Object.entries(params).map(([k, v]) => `${k}=${v}`).join('&') + secret).digest('hex');
+    return { cloudName, fields: { ...params, api_key: apiKey, signature } };
+  },
+};
+
+const functions: Record<string, { run: (request: any) => any }> = { erp, session, updateMyProfile, uploadSignature };
 const STATUS: Record<string, number> = { 'invalid-argument': 400, unauthenticated: 401, 'permission-denied': 403, 'not-found': 404, 'already-exists': 409, 'failed-precondition': 412, internal: 500 };
 
 export default async function handler(req: any, res: any) {

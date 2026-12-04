@@ -4,7 +4,6 @@ import { Badge, col, FormModal, PageHead, Table, useRun, type Field } from '../c
 import { api, upload } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useRows, type Row } from '../lib/data';
-import { uploadsEnabled } from '../lib/firebase';
 
 const blank: Record<string, string> = { color: '', size: '', barcode: '', purchasePrice: '', sellingPrice: '', wholesalePrice: '', minStock: '2', openingQty: '' };
 const HEAD: [string, string, string][] = [['color', 'Color', 'text'], ['size', 'Size', 'text'], ['barcode', 'Barcode (auto)', 'text'], ['purchasePrice', 'Cost', 'number'], ['sellingPrice', 'Sale price', 'number'], ['wholesalePrice', 'Wholesale', 'number'], ['minStock', 'Min stock', 'number'], ['openingQty', 'Opening qty', 'number']];
@@ -68,7 +67,7 @@ export default function Products() {
     { name: 'name', label: 'Product name', required: true }, { name: 'designNumber', label: 'Design number', required: true }, { name: 'designName', label: 'Design name' },
     { name: 'category', label: 'Category', type: 'select', options: settings.categories, required: true }, { name: 'brand', label: 'Brand' }, { name: 'fabric', label: 'Fabric' },
     { name: 'collection', label: 'Collection / season' }, { name: 'supplierId', label: 'Supplier', type: 'select', options: suppliers.rows.map((s) => [s.id, s.name]) },
-    ...(uploadsEnabled ? [{ name: 'image', label: 'Product image', type: 'file' as const, accept: 'image/*' }] : []), { name: 'description', label: 'Description', type: 'textarea' },
+    { name: 'image', label: 'Product image', type: 'file', accept: 'image/*' }, { name: 'description', label: 'Description', type: 'textarea' },
   ];
   const open = (p?: Row) => setEditing(p
     ? { ...p, variants: mine(p.id).map((v) => ({ ...v, purchasePrice: costs.rows.find((c) => c.id === v.id)?.cost ?? 0 })) }

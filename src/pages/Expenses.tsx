@@ -5,7 +5,6 @@ import { Badge, col, FormModal, PageHead, Stat, Table } from '../components/ui';
 import { api, upload } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useRows, type Row } from '../lib/data';
-import { uploadsEnabled } from '../lib/firebase';
 import { dmy, rs } from '../lib/format';
 import { methodField } from './Customers';
 
@@ -35,7 +34,7 @@ export default function Expenses() {
         fields={[
           { name: 'name', label: 'Expense name', required: true }, { name: 'category', label: 'Category', type: 'select', required: true, options: settings.expenseCategories, hint: 'Salaries paid through payroll are counted automatically' },
           { name: 'amount', label: 'Amount', type: 'number', required: true }, { name: 'date', label: 'Date', type: 'date', required: true }, methodField, { name: 'paidTo', label: 'Paid to' },
-          ...(uploadsEnabled ? [{ name: 'receipt', label: 'Receipt', type: 'file' as const, accept: 'image/*,application/pdf', full: true }] : []), { name: 'description', label: 'Description', type: 'textarea' },
+          { name: 'receipt', label: 'Receipt', type: 'file', accept: 'image/*,application/pdf', full: true }, { name: 'description', label: 'Description', type: 'textarea' },
         ]}
         submit={async (v, rid) => { const receiptUrl = v.receipt ? await upload('receipts', v.receipt) : ''; await api('addExpense', { ...v, receipt: undefined, receiptUrl }, rid); }} />}
       {reversing && <FormModal title={`Reverse ${reversing.expenseNo}`} submitLabel="Reverse" onClose={() => setReversing(null)}

@@ -45,7 +45,9 @@ Firebase Spark (free) holds logins and data; the server code runs as a Vercel fu
 5. Firebase console > Authentication > Settings > Authorized domains: add the Vercel domain.
 6. Open the site > Owner portal, sign in, verify the email, sign in again.
 
-Limits of this setup: product images and receipt uploads are off (Storage needs Blaze); Firestore free quota is 50,000 reads and 20,000 writes a day; the daily closing runs once, some time after 00:30 Pakistan time; Vercel's Hobby plan is for non-commercial use, so a trading shop needs a paid Vercel plan or Firebase Blaze.
+Images and receipts go to Cloudinary: add `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` (Sensitive) in Vercel and redeploy. Uploaded file links are readable by anyone who has the link.
+
+Limits of this setup: Firestore free quota is 50,000 reads and 20,000 writes a day; the daily closing runs once, some time after 00:30 Pakistan time; Vercel's Hobby plan is for non-commercial use, so a trading shop needs a paid Vercel plan or Firebase Blaze.
 
 ## Moving to Firebase Blaze later
 

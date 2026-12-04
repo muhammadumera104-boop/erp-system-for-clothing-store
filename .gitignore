@@ -25,3 +25,5 @@ functions/.env
 # service account keys must never be committed
 *serviceaccount*.json
 *firebase-adminsdk*.json
+.vercel
+.env*

@@ -246,6 +246,17 @@ describe('Vercel server adapter', () => {
     expect((await invoke({ authorization: 'Bearer forged' }, { name: 'session', data: {} })).status).toBe(401);
     expect((await invoke({}, undefined, 'GET')).status).toBe(401);
   });
+  it('signs uploads only for permitted roles and never returns the secret', async () => {
+    const body = { name: 'uploadSignature', data: { folder: 'products' } };
+    expect((await invoke(await bearer(customer), body)).status).toBe(403);
+    expect((await invoke(await bearer(admin), body)).status).toBe(412);
+    Object.assign(process.env, { CLOUDINARY_CLOUD_NAME: 'test-cloud', CLOUDINARY_API_KEY: 'test-key', CLOUDINARY_API_SECRET: 'test-secret' });
+    const ok = await invoke(await bearer(admin), body);
+    expect(ok.status).toBe(200);
+    expect(ok.json.result.fields.signature).toMatch(/^[0-9a-f]{40}$/);
+    expect(JSON.stringify(ok.json)).not.toContain('test-secret');
+    expect((await invoke(await bearer(admin), { name: 'uploadSignature', data: { folder: '../other' } })).status).toBe(400);
+  });
   it('enforces roles and runs actions for signed-in users', async () => {
     const data = { action: 'saveSupplier', data: { name: 'Adapter Supplier' }, requestId: 'adapter-supplier-1' };
     expect((await invoke(await bearer(customer), { name: 'erp', data })).status).toBe(403);
