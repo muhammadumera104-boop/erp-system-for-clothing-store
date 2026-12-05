@@ -67,5 +67,24 @@ const db = getFirestore(admin.auth.app);
 connectFirestoreEmulator(db, '127.0.0.1', 8080);
 const colours = (await getDocs(query(collection(db, 'product_variants'), where('productId', '==', ramsha.id)))).docs.map((d) => d.id);
 await admin.call('createSale', { customerId: buyer.id, items: colours.map((variantId) => ({ variantId, qty: 5 })), payments: [{ method: 'cash', amount: 50000 }] });
+
+// Something in every section, so each screen has data to show.
+const ids = async (col, field, value) => (await getDocs(query(collection(db, col), where(field, '==', value)))).docs.map((d) => d.id);
+const [kurta] = await ids('product_variants', 'designNumber', 'K-11');
+const sara = customer.auth.currentUser.uid;
+const walkIn = await admin.call('createSale', { items: [{ variantId: kurta, qty: 2 }], payments: [{ method: 'jazzcash', amount: 3700 }] });
+await admin.call('createReturn', { saleId: walkIn.id, items: [{ variantId: kurta, qty: 1, condition: 'good' }], reason: 'Size (sample)', settlement: 'refund' });
+await admin.call('createPurchase', { supplierId: supplier.id, purchaseDate: today, items: [{ variantId: kurta, qty: 20, unitCost: 950 }], paid: 5000 });
+await admin.call('saveAlteration', { customerId: sara, customerName: 'Sara Khan', phone: '03110000000', alterationType: 'Fitting (sample)', charges: 500, receivedDate: today, expectedDate: today });
+await admin.call('addExpense', { name: 'Electricity bill (sample)', category: 'Electricity', amount: 4200, date: today });
+await admin.call('transfer', { from: 'cash', to: 'bank', amount: 10000 });
+await admin.call('recordVisit', { count: 6 });
+await cashier.call('checkIn', {});
+await cashier.call('requestLeave', { from: today, to: today, type: 'casual', reason: 'Family work (sample)' });
+await admin.call('addAdvance', { employeeId: emp.id, amount: 3000 });
+await admin.call('addAdjustment', { employeeId: emp.id, month: today.slice(0, 7), type: 'bonus', amount: 1000, reason: 'Sample bonus' });
+const payroll = await admin.call('generatePayroll', { employeeId: emp.id, from: today.slice(0, 8) + '01', to: today });
+await admin.call('approvePayroll', { id: payroll.id });
+await admin.call('paySalary', { id: payroll.id, amount: 10000 });
 console.log('Seeded demo data into the emulator.');
 process.exit(0);
