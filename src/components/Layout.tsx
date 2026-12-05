@@ -9,6 +9,7 @@ import { useSite } from '../lib/site';
 import { site } from '../lib/tenant';
 import { OWNER_EMAIL } from '../../shared/templates';
 import { ChangePassword } from './ChangePassword';
+import { DemoData } from './DemoData';
 
 const SELL: Role[] = ['admin', 'manager', 'cashier', 'salesperson'];
 const STOCK: Role[] = ['admin', 'manager', 'inventory'];
@@ -77,6 +78,7 @@ export function Layout() {
             <button type="button" className="btn ghost sm" onClick={logout}><LogOut size={15} /> {t('Sign out')}</button>
           </div>
         </div>
+        <DemoData />
         <main key={pathname} className="page"><Outlet /></main>
       </div>
     </div>
