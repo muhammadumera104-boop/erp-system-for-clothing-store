@@ -1,10 +1,13 @@
-import { BarChart3, Bell, Boxes, CalendarCheck, Contact, Factory, HandCoins, LayoutDashboard, Languages, LogOut, Menu, Moon, Receipt, RotateCcw, Ruler, Scissors, Settings, Shirt, ShoppingBag, Sun, Truck, UserCog, UserRound, Users, Wallet } from 'lucide-react';
+import { BarChart3, Bell, Globe, Boxes, CalendarCheck, Contact, Factory, HandCoins, LayoutDashboard, Languages, LogOut, Menu, Moon, Receipt, RotateCcw, Ruler, Scissors, Settings, Shirt, ShoppingBag, Sun, Truck, UserCog, UserRound, Users, Wallet } from 'lucide-react';
 import { useState, type ComponentType } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { ROLE_LABELS, type Role } from '../../shared/domain';
 import { useAuth } from '../lib/auth';
 import { useRows } from '../lib/data';
 import { usePrefs } from '../lib/i18n';
+import { useSite } from '../lib/site';
+import { site } from '../lib/tenant';
+import { OWNER_EMAIL } from '../../shared/templates';
 import { ChangePassword } from './ChangePassword';
 
 const SELL: Role[] = ['admin', 'manager', 'cashier', 'salesperson'];
@@ -30,6 +33,7 @@ export const NAV: { path: string; label: string; icon: ComponentType<{ size?: nu
   { path: 'notifications', label: 'Notifications', icon: Bell, roles: [...BOOKS, 'cashier', 'salesperson', 'inventory', 'tailor', 'delivery'] },
   { path: 'users', label: 'User Management', icon: UserCog, roles: ['admin'] },
   { path: 'settings', label: 'Settings', icon: Settings, roles: ['admin'] },
+  { path: 'sites', label: 'Websites', icon: Globe, roles: ['admin'] },
 ];
 
 export function PrefButtons() {
@@ -48,14 +52,17 @@ export function Layout() {
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();
   const notes = useRows('notifications', [['audience', 'array-contains', profile!.role]]);
+  const { template } = useSite();
+  const platform = !site && user!.emailVerified && user!.email === OWNER_EMAIL;
+  const label = (path: string, fallback: string) => (path === 'products' ? template.productsMenu : path === 'alterations' ? template.jobs : fallback);
   const unread = notes.rows.filter((n) => !n.readBy?.includes(user!.uid)).length;
   return (
     <div className="shell">
       <aside className={open ? 'sidebar open' : 'sidebar'}>
         <div className="brand"><img src="/favicon.svg" alt="" width={30} height={30} /><span>{settings.shopName}</span></div>
-        <nav>{NAV.filter((n) => n.roles.includes(profile!.role)).map(({ path, label, icon: Icon }) => (
+        <nav>{NAV.filter((n) => n.roles.includes(profile!.role) && (n.path !== 'sites' || platform)).map(({ path, label: name, icon: Icon }) => (
           <NavLink key={path} to={`/app/${path}`} end={path === ''} onClick={() => setOpen(false)}>
-            <Icon size={17} /><span>{t(label)}</span>{path === 'notifications' && unread > 0 && <i>{unread > 99 ? '99+' : unread}</i>}
+            <Icon size={17} /><span>{t(label(path, name))}</span>{path === 'notifications' && unread > 0 && <i>{unread > 99 ? '99+' : unread}</i>}
           </NavLink>
         ))}</nav>
       </aside>

@@ -5,6 +5,7 @@ import { Card, PageHead, Stat } from '../components/ui';
 import { group, inRange, pnlFor, soldLines, top } from '../lib/analytics';
 import { useAuth } from '../lib/auth';
 import { useRows } from '../lib/data';
+import { useSite } from '../lib/site';
 import { compact, rs } from '../lib/format';
 import { useT } from '../lib/i18n';
 
@@ -61,6 +62,7 @@ export default function Dashboard() {
   const payments = useRows(finance || role === 'cashier' ? 'payments' : null).rows;
   const expenses = useRows(finance ? 'expenses' : null).rows;
   const payroll = useRows(books ? 'payroll' : null).rows;
+  const clothing = useSite().template.jobs === 'Alterations';
   const alterations = useRows(selling ? 'alterations' : null).rows;
   const accounts = useRows(books ? 'accounts' : null).rows;
   const txs = useRows(books ? 'financial_transactions' : null).rows;
@@ -106,7 +108,7 @@ export default function Dashboard() {
         {selling && <>
           <Stat label="Total revenue" value={rs(sum(periodSales, (s) => s.total))} />
           <Stat label="Total bills" value={periodSales.length} />
-          <Stat label="Suits sold" value={sum(periodSales.flatMap((s) => s.items as { qty: number }[]), (i) => i.qty)} />
+          <Stat label={clothing ? 'Suits sold' : 'Items sold'} value={sum(periodSales.flatMap((s) => s.items as { qty: number }[]), (i) => i.qty)} />
           <Stat label="Discounts" value={rs(sum(periodSales, (s) => s.discount))} />
           <Stat label="Returns" value={`${periodReturns.length} · ${rs(sum(periodReturns, (r) => r.value))}`} />
           <Stat label="Visitors" value={sum(footfall.filter(f), (x) => x.count)} hint={`${periodSales.length} bills`} />
@@ -135,8 +137,8 @@ export default function Dashboard() {
         <Stat label="Low or out of stock" value={variants.filter((v) => v.qty <= v.minStock).length} tone="bad" />
         {selling && <>
           <Stat label="Total customers" value={customers.length} />
-          <Stat label="Pending alterations" value={activeAlterations} />
-          <Stat label="Completed alterations" value={alterations.filter((a) => ['Completed', 'Ready for Pickup', 'Delivered'].includes(a.status)).length} />
+          <Stat label={clothing ? 'Pending alterations' : 'Pending jobs'} value={activeAlterations} />
+          <Stat label={clothing ? 'Completed alterations' : 'Completed jobs'} value={alterations.filter((a) => ['Completed', 'Ready for Pickup', 'Delivered'].includes(a.status)).length} />
         </>}
         {finance && <Stat label="Total employees" value={employees.filter((e) => e.status === 'active').length} />}
       </div>

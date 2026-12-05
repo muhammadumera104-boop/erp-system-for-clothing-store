@@ -2,9 +2,9 @@
 // Bundled into api/rpc.js by `npm run build:api`.
 import { createHash } from 'node:crypto';
 import { getAuth } from 'firebase-admin/auth';
-import { getFirestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
-import { closeDay, erp, session, updateMyProfile } from '../functions/src/index';
+import { db, siteId } from '../functions/src/core';
+import { closeDay, erp, forSite, session, updateMyProfile } from '../functions/src/index';
 import { addDays, can, pkDate } from '../shared/domain';
 
 /**
@@ -12,18 +12,21 @@ import { addDays, can, pkDate } from '../shared/domain';
  * The API secret stays on the server; only the signature goes to the browser.
  */
 const uploadSignature = {
-  async run({ auth, data }: { auth: { uid: string }; data: any }) {
+  async run(request: any) {
+    return forSite(request, async (data) => {
+    const { auth } = request;
     const kind = data?.folder;
     if (kind !== 'products' && kind !== 'receipts') throw new HttpsError('invalid-argument', 'Unknown upload type');
-    const profile = (await getFirestore().doc(`users/${auth.uid}`).get()).data();
+    const profile = (await db().doc(`users/${auth.uid}`).get()).data();
     if (!profile?.active || !can(profile.role, kind === 'products' ? 'saveProduct' : 'addExpense')) throw new HttpsError('permission-denied', 'You do not have permission to upload this');
     // Pasted values often carry stray spaces, newlines or quotes.
     const [cloudName, apiKey, secret] = ['CLOUD_NAME', 'API_KEY', 'API_SECRET'].map((k) => (process.env[`CLOUDINARY_${k}`] ?? '').replace(/^[\s"']+|[\s"']+$/g, ''));
     if (!cloudName || !apiKey || !secret) throw new HttpsError('failed-precondition', 'Image uploads are not configured yet');
     // Parameters must stay in alphabetical order: Cloudinary signs them that way.
-    const params = { allowed_formats: 'jpg,jpeg,png,webp,pdf', folder: `erp/${kind}`, timestamp: String(Math.floor(Date.now() / 1000)) };
+    const params = { allowed_formats: 'jpg,jpeg,png,webp,pdf', folder: siteId() ? `erp/${siteId()}/${kind}` : `erp/${kind}`, timestamp: String(Math.floor(Date.now() / 1000)) };
     const signature = createHash('sha1').update(Object.entries(params).map(([k, v]) => `${k}=${v}`).join('&') + secret).digest('hex');
     return { cloudName, fields: { ...params, api_key: apiKey, signature } };
+    });
   },
 };
 

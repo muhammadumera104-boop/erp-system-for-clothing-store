@@ -301,3 +301,65 @@ describe('Vercel server adapter', () => {
     expect((await invoke(await bearer(admin), { name: 'session', data: {} })).json.result.role).toBe('admin');
   });
 });
+
+describe('separate websites', () => {
+  const ownerB = client('ownerB');
+  const OWNER_B = 'mobile.owner@example.test';
+  const inSite = async <T = any>(c: ReturnType<typeof client>, action: string, data: object = {}, site = 'ali-mobiles') =>
+    (await httpsCallable(c.fns, 'erp')({ action, data, site, requestId: `site-${Date.now()}-${++n}` })).data as T;
+  const sessionIn = async (c: ReturnType<typeof client>, site = 'ali-mobiles') => (await httpsCallable(c.fns, 'session')({ site })).data as any;
+  const all = async (c: ReturnType<typeof client>, path: string) => (await getDocs(collection(c.db, path))).docs.map((d) => d.data() as any);
+  const details = { slug: 'ali-mobiles', template: 'mobile', shopName: 'Ali Mobiles', ownerName: 'Ali Raza', ownerEmail: OWNER_B, phone: '0300', address: 'Lahore', tagline: '' };
+
+  it('only the platform owner can create a website, once per address', async () => {
+    await expect(other.call('createSite', details)).rejects.toThrow(/platform owner/);
+    await admin.call('createSite', details);
+    await expect(admin.call('createSite', details)).rejects.toThrow(/already taken/);
+    expect((await getDoc(doc(other.db, 'sites/ali-mobiles'))).data()).toMatchObject({ shopName: 'Ali Mobiles', template: 'mobile' });
+    expect((await getDoc(doc(other.db, 'sites/ali-mobiles'))).data()).not.toHaveProperty('ownerEmail');
+    await denied(getDoc(doc(other.db, 'site_owners/ali-mobiles')));
+    await denied(getDocs(collection(other.db, 'sites')));
+  });
+
+  it('the new owner is admin of that website only', async () => {
+    await sendPasswordResetEmail(ownerB.auth, OWNER_B);
+    await confirmPasswordReset(ownerB.auth, await oob(OWNER_B, 'PASSWORD_RESET'), PASSWORD);
+    await signInWithEmailAndPassword(ownerB.auth, OWNER_B, PASSWORD);
+    expect(await sessionIn(ownerB)).toMatchObject({ status: 'ready', role: 'admin' });
+    const settings = (await getDoc(doc(ownerB.db, 'tenants/ali-mobiles/settings/business'))).data()!;
+    expect(settings.categories).toContain('Smartphones');
+    expect(await all(ownerB, 'tenants/ali-mobiles/accounts')).toHaveLength(4);
+    await denied(all(ownerB, 'customers'));
+    await denied(all(ownerB, 'products'));
+    await expect(inSite(ownerB, 'createSite', { ...details, slug: 'second' })).rejects.toThrow(/platform owner/);
+    await expect(ownerB.call('saveCustomer', { name: 'x' })).rejects.toThrow(/not active|permission/i);
+  });
+
+  it('keeps records apart in both directions', async () => {
+    const rootProducts = (await admin.rows('products')).length;
+    await inSite(ownerB, 'saveProduct', { name: 'Galaxy A15', variants: [{ color: 'Black', size: '128GB', sellingPrice: 45000, openingQty: 3, purchasePrice: 40000 }] });
+    expect(await all(ownerB, 'tenants/ali-mobiles/products')).toHaveLength(1);
+    expect(await admin.rows('products')).toHaveLength(rootProducts);
+    await denied(all(cashier, 'tenants/ali-mobiles/products'));
+    await denied(all(admin, 'tenants/ali-mobiles/products'));
+    await expect(inSite(admin, 'saveProduct', { name: 'Intruder', variants: [] })).rejects.toThrow(/not active/);
+    await denied(setDoc(doc(ownerB.db, 'tenants/ali-mobiles/products/direct'), { name: 'x' }));
+  });
+
+  it('a website owner cannot disturb logins of another business', async () => {
+    const email = 'muhammadumera104@gmail.com';
+    const c = await inSite(ownerB, 'saveCustomer', { name: 'Platform owner as buyer', phone: '0300' });
+    await inSite(ownerB, 'inviteCustomer', { customerId: c.id, email });
+    await inSite(ownerB, 'setUserActive', { uid: admin.auth.currentUser!.uid, active: false });
+    await signOut(admin.auth);
+    await signInWithEmailAndPassword(admin.auth, email, PASSWORD);
+    expect((await admin.session()).role).toBe('admin');
+  });
+
+  it('a switched-off website is closed to everyone in it', async () => {
+    await admin.call('setSiteActive', { slug: 'ali-mobiles', active: false });
+    await expect(inSite(ownerB, 'saveCustomer', { name: 'Late', phone: '1' })).rejects.toThrow(/switched off/);
+    await denied(all(ownerB, 'tenants/ali-mobiles/products'));
+    await expect(inSite(ownerB, 'saveCustomer', { name: 'x' }, 'no-such-shop')).rejects.toThrow(/does not exist/);
+  });
+});

@@ -7,6 +7,7 @@ import { useAuth } from '../lib/auth';
 import { useRows, type Row } from '../lib/data';
 import { slipPdf } from '../lib/export';
 import { dmy, rs, waLink } from '../lib/format';
+import { useSite } from '../lib/site';
 import { methodField } from './Customers';
 
 const slip = (a: Row, shop: Record<string, any>) => slipPdf({
@@ -18,6 +19,8 @@ type Tab = 'Open' | 'Overdue' | 'Ready' | 'Delivered' | 'All';
 
 export default function Alterations() {
   const { can, profile, user, settings } = useAuth();
+  const { template } = useSite();
+  const clothing = template.jobs === 'Alterations';
   const tailor = profile!.role === 'tailor';
   const jobs = useRows('alterations', tailor ? [['assignedUid', '==', user!.uid]] : []);
   const customers = useRows(can('saveAlteration') ? 'customers' : null);
@@ -34,16 +37,16 @@ export default function Alterations() {
 
   return (
     <>
-      <PageHead title="Alterations">{can('saveAlteration') && <button className="btn" onClick={() => setEditing('new')}><Plus size={15} /> New alteration</button>}</PageHead>
+      <PageHead title={template.jobs}>{can('saveAlteration') && <button className="btn" onClick={() => setEditing('new')}><Plus size={15} /> {clothing ? 'New alteration' : 'New job'}</button>}</PageHead>
       <div className="stats">
-        <Stat label="Pending alterations" value={jobs.rows.filter(open).length} tone="gold" />
+        <Stat label={clothing ? 'Pending alterations' : 'Pending jobs'} value={jobs.rows.filter(open).length} tone="gold" />
         <Stat label="Overdue" value={jobs.rows.filter((a) => open(a) && a.expectedDate < today).length} tone="bad" />
         <Stat label="Completed" value={jobs.rows.filter((a) => ['Completed', 'Ready for Pickup', 'Delivered'].includes(a.status)).length} tone="good" />
-        {!tailor && <Stat label="Alteration income" value={rs(sum(jobs.rows.filter((a) => a.status === 'Delivered'), (a) => a.charges))} />}
+        {!tailor && <Stat label={clothing ? 'Alteration income' : 'Service income'} value={rs(sum(jobs.rows.filter((a) => a.status === 'Delivered'), (a) => a.charges))} />}
       </div>
       <Tabs<Tab> tabs={['Open', 'Overdue', 'Ready', 'Delivered', 'All']} value={tab} onChange={setTab} />
-      <Table title="Alterations" rows={shown} loading={jobs.loading} error={jobs.error} columns={[
-        col('Job', 'alterationNo'), col('Customer', 'customerName'), col('Phone', 'phone'), col('Work', 'alterationType'), col('Design', 'designNumber'), col('Measurements', 'measurements'), col('Worker', 'workerName'),
+      <Table title={template.jobs} rows={shown} loading={jobs.loading} error={jobs.error} columns={[
+        col('Job', 'alterationNo'), col('Customer', 'customerName'), col('Phone', 'phone'), col('Work', 'alterationType'), col(clothing ? 'Design' : 'Model / serial', 'designNumber'), col(clothing ? 'Measurements' : 'Details', 'measurements'), col('Worker', 'workerName'),
         col('Expected', 'expectedDate', (v, a) => <span className={open(a as Row) && v < today ? 'bad' : ''}>{dmy(v)}</span>),
         col('Charges', 'charges', rs, true), col('Paid', 'paid', rs, true),
         { head: 'Status', value: (a) => a.status, cell: (a) => (can('setAlterationStatus') && !['Delivered', 'Cancelled'].includes(a.status)
@@ -61,11 +64,11 @@ export default function Alterations() {
         fields={[
           { name: 'customerId', label: 'Registered customer', type: 'select', options: customers.rows.map((c) => [c.id, `${c.name} · ${c.phone}`]) },
           { name: 'customerName', label: 'Customer name', hint: 'Filled from the customer if left empty' }, { name: 'phone', label: 'Phone' },
-          { name: 'invoiceNo', label: 'Original invoice' }, { name: 'designNumber', label: 'Suit design' }, { name: 'productDetails', label: 'Product details' },
-          { name: 'alterationType', label: 'Alteration type', required: true },
+          { name: 'invoiceNo', label: 'Original invoice' }, { name: 'designNumber', label: clothing ? 'Suit design' : 'Model / serial / IMEI' }, { name: 'productDetails', label: 'Product details' },
+          { name: 'alterationType', label: clothing ? 'Alteration type' : 'Work to be done', required: true },
           ...(seesStaff ? [{ name: 'workerId', label: 'Assigned worker', type: 'select' as const, options: staff.rows.filter((e) => e.status === 'active').map((e) => [e.id, `${e.name} (${e.jobTitle})`] as [string, string]) }] : []),
           { name: 'charges', label: 'Charges', type: 'number', required: true }, { name: 'receivedDate', label: 'Received date', type: 'date', required: true }, { name: 'expectedDate', label: 'Expected delivery', type: 'date', required: true },
-          { name: 'measurements', label: 'Measurements', type: 'textarea' }, { name: 'instructions', label: 'Instructions', type: 'textarea' },
+          { name: 'measurements', label: clothing ? 'Measurements' : 'Fault / site details', type: 'textarea' }, { name: 'instructions', label: 'Instructions', type: 'textarea' },
         ]}
         submit={(v, rid) => {
           const c = customers.rows.find((x) => x.id === v.customerId);

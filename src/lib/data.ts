@@ -1,6 +1,7 @@
 import { collection, doc, onSnapshot, query, where, type WhereFilterOp } from 'firebase/firestore';
 import { useEffect, useState } from 'react';
 import { db } from './firebase';
+import { at } from './tenant';
 
 export type Row = Record<string, any> & { id: string };
 export type Filter = [string, WhereFilterOp, unknown];
@@ -12,7 +13,7 @@ export function useRows(name: string | null, filters: Filter[] = []) {
   useEffect(() => {
     if (!key) return;
     const [col, f] = JSON.parse(key) as [string, Filter[]];
-    return onSnapshot(query(collection(db, col), ...f.map(([a, op, v]) => where(a, op, v))),
+    return onSnapshot(query(collection(db, at(col)), ...f.map(([a, op, v]) => where(a, op, v))),
       (snap) => {
         const rows = snap.docs.map((d) => ({ ...d.data(), id: d.id }) as Row);
         rows.sort((a, b) => String(b.createdAt ?? b.date ?? '').localeCompare(String(a.createdAt ?? a.date ?? '')));
@@ -28,7 +29,7 @@ export function useDoc(path: string | null) {
   const [state, setState] = useState<{ path: string | null; data: Row | null }>({ path: null, data: null });
   useEffect(() => {
     if (!path) return;
-    return onSnapshot(doc(db, path), (s) => setState({ path, data: s.exists() ? ({ ...s.data(), id: s.id } as Row) : null }), () => setState({ path, data: null }));
+    return onSnapshot(doc(db, at(path)), (s) => setState({ path, data: s.exists() ? ({ ...s.data(), id: s.id } as Row) : null }), () => setState({ path, data: null }));
   }, [path]);
   return { data: state.path === path ? state.data : null, loading: !!path && state.path !== path };
 }

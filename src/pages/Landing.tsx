@@ -3,6 +3,8 @@ import { lazy, Suspense, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { PrefButtons } from '../components/Layout';
 import { Showcase } from '../components/Showcase';
+import { useSite } from '../lib/site';
+import { site } from '../lib/tenant';
 
 const Scene = lazy(() => import('../three/Scene'));
 
@@ -17,6 +19,11 @@ const FEATURES = [
 
 export default function Landing() {
   const root = useRef<HTMLDivElement>(null);
+  const { info, template } = useSite();
+  const name = info?.shopName ?? 'Clothing Shop ERP';
+  const features = template.jobs === 'Alterations' ? FEATURES : FEATURES.map((f) => (f.title === 'Alterations'
+    ? { ...f, title: template.jobs, text: 'Job slips with the item details, assigned worker, due date, charges and a ready message.' }
+    : f.title === 'Stock by design' ? { ...f, title: 'Stock by model', text: `Every ${template.variant.join(' and ').toLowerCase()} has its own barcode, count, history and low-stock alert.` } : f));
   useEffect(() => {
     const items = root.current!.querySelectorAll('.reveal');
     const io = new IntersectionObserver((entries) => entries.forEach((e) => e.target.classList.toggle('in', e.isIntersecting || e.boundingClientRect.top < 0)), { threshold: 0.18 });
@@ -31,26 +38,26 @@ export default function Landing() {
   const flat = (e: React.PointerEvent<HTMLElement>) => { e.currentTarget.style.setProperty('--rx', '0deg'); e.currentTarget.style.setProperty('--ry', '0deg'); };
 
   return (
-    <div className="landing" ref={root} dir="ltr">
-      <Suspense fallback={null}><Scene /></Suspense>
+    <div className={site ? 'landing themed' : 'landing'} ref={root} dir="ltr" style={site ? ({ '--gold': template.accent } as React.CSSProperties) : undefined}>
+      {template.jobs === 'Alterations' && <Suspense fallback={null}><Scene /></Suspense>}
       <header className="l-nav">
-        <span className="brand"><img src="/favicon.svg" alt="" width={30} height={30} /> Clothing Shop ERP</span>
+        <span className="brand"><img src="/favicon.svg" alt="" width={30} height={30} /> {name}</span>
         <div className="actions"><PrefButtons /><a href="#portals" className="btn gold sm">Sign in</a></div>
       </header>
       <section className="hero">
-        <p className="eyebrow">For clothing shops in Pakistan</p>
-        <h1>Every suit, every rupee, <em>accounted for.</em></h1>
-        <p className="lead">One place to run the counter, the stock room, the tailoring table and the books — in PKR, on Pakistan time.</p>
+        <p className="eyebrow">{info?.tagline || template.tagline}</p>
+        <h1>{template.headline.replace(' accounted for.', '')} <em>accounted for.</em></h1>
+        <p className="lead">{site ? [info?.address, info?.phone].filter(Boolean).join(' · ') || 'Billing, stock, customers and accounts in one place.' : 'One place to run the counter, the stock room, the tailoring table and the books — in PKR, on Pakistan time.'}</p>
         <div className="actions">
           <Link to="/login/staff" className="btn gold">Open the shop <ArrowRight size={16} /></Link>
           <Link to="/login/customer" className="btn line">I am a customer</Link>
         </div>
       </section>
-      <Showcase />
+      {!site && <Showcase />}
       <section className="band">
-        <h2 className="reveal">Cut from one cloth</h2>
+        <h2 className="reveal">{site ? 'Everything connected' : 'Cut from one cloth'}</h2>
         <p className="reveal">A sale updates the stock, the customer’s khata, the cash drawer and the profit report together, or not at all.</p>
-        <div className="features">{FEATURES.map(({ icon: Icon, title, text }, i) => (
+        <div className="features">{features.map(({ icon: Icon, title, text }, i) => (
           <article key={title} className="feature reveal" style={{ transitionDelay: `${(i % 3) * 90}ms` }} onPointerMove={tilt} onPointerLeave={flat}>
             <div className="face"><Icon size={26} /><h3>{title}</h3><p>{text}</p></div>
           </article>
@@ -59,14 +66,14 @@ export default function Landing() {
       <section className="band" id="portals">
         <h2 className="reveal">Three doors</h2>
         <div className="portals">
-          {[['admin', 'Owner', 'Full control: sales, accounts, payroll, users and settings.'], ['staff', 'Employee', 'Billing, stock or tailoring according to your role, plus your own attendance and salary.'], ['customer', 'Customer', 'Your payment due and your purchase history.']].map(([key, title, text]) => (
+          {[['admin', 'Owner', 'Full control: sales, accounts, payroll, users and settings.'], ['staff', 'Employee', 'Billing, stock or service work according to your role, plus your own attendance and salary.'], ['customer', 'Customer', 'Your payment due and your purchase history.']].map(([key, title, text]) => (
             <Link key={key} to={`/login/${key}`} className="portal reveal" onPointerMove={tilt} onPointerLeave={flat}>
               <div className="face"><h3>{title}</h3><p>{text}</p><span>Sign in <ArrowRight size={15} /></span></div>
             </Link>
           ))}
         </div>
       </section>
-      <footer>Clothing Shop ERP · Secured by Firebase</footer>
+      <footer>{name} · Secured by Firebase</footer>
     </div>
   );
 }

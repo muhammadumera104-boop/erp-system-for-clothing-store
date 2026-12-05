@@ -4,23 +4,27 @@ import { Badge, col, FormModal, PageHead, Table, useRun, type Field } from '../c
 import { api, upload } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useRows, type Row } from '../lib/data';
+import { useSite } from '../lib/site';
 
 const blank: Record<string, string> = { color: '', size: '', barcode: '', purchasePrice: '', sellingPrice: '', wholesalePrice: '', minStock: '2', openingQty: '' };
-const HEAD: [string, string, string][] = [['color', 'Color', 'text'], ['size', 'Size', 'text'], ['barcode', 'Barcode (auto)', 'text'], ['purchasePrice', 'Cost', 'number'], ['sellingPrice', 'Sale price', 'number'], ['wholesalePrice', 'Wholesale', 'number'], ['minStock', 'Min stock', 'number'], ['openingQty', 'Opening qty', 'number']];
+const HEAD: [string, string, string][] = [['barcode', 'Barcode (auto)', 'text'], ['purchasePrice', 'Cost', 'number'], ['sellingPrice', 'Sale price', 'number'], ['wholesalePrice', 'Wholesale', 'number'], ['minStock', 'Min stock', 'number'], ['openingQty', 'Opening qty', 'number']];
 
 function VariantEditor({ rows, onChange }: { rows: Record<string, any>[]; onChange: (r: Record<string, any>[]) => void }) {
+  const { template } = useSite();
+  const [first, second] = template.variant;
+  const head: [string, string, string][] = [['color', first, 'text'], ['size', second, 'text'], ...HEAD];
   const addRow = () => {
     const last = rows.at(-1) ?? blank;
     onChange([...rows, { ...blank, purchasePrice: last.purchasePrice, sellingPrice: last.sellingPrice, wholesalePrice: last.wholesalePrice }]);
   };
   return (
     <fieldset className="variants">
-      <legend>Colours and sizes: only the sale price is required</legend>
+      <legend>{first} and {second}: only the sale price is required</legend>
       <div className="scroll"><table>
-        <thead><tr>{HEAD.map(([k, l]) => <th key={k}>{l}</th>)}<th /></tr></thead>
+        <thead><tr>{head.map(([k, l]) => <th key={k}>{l}</th>)}<th /></tr></thead>
         <tbody>{rows.map((v, i) => (
           <tr key={v.id || i}>
-            {HEAD.map(([k, l, type]) => (
+            {head.map(([k, l, type]) => (
               <td key={k}>{k === 'openingQty' && v.id ? <small>{v.qty} in stock</small> :
                 <input className="mini" aria-label={l} type={type} min={0} required={k === 'sellingPrice'} value={v[k] ?? ''} onChange={(e) => onChange(rows.map((x, j) => (j === i ? { ...x, [k]: e.target.value } : x)))} />}</td>
             ))}
@@ -28,7 +32,7 @@ function VariantEditor({ rows, onChange }: { rows: Record<string, any>[]; onChan
           </tr>
         ))}</tbody>
       </table></div>
-      <button type="button" className="link" onClick={addRow}>+ Add colour / size</button>
+      <button type="button" className="link" onClick={addRow}>+ Add variant</button>
     </fieldset>
   );
 }
@@ -54,6 +58,7 @@ const TEMPLATE = 'designNumber,name,category,fabric,brand,color,size,purchasePri
 
 export default function Products() {
   const { settings, can } = useAuth();
+  const { template } = useSite();
   const products = useRows('products');
   const variants = useRows('product_variants');
   const costs = useRows('variant_costs');
@@ -65,7 +70,7 @@ export default function Products() {
 
   const fields: Field[] = [
     { name: 'name', label: 'Product name', required: true }, { name: 'designNumber', label: 'Design number', hint: 'Optional: filled automatically' }, { name: 'designName', label: 'Design name' },
-    { name: 'category', label: 'Category', type: 'select', options: settings.categories }, { name: 'brand', label: 'Brand' }, { name: 'fabric', label: 'Fabric' },
+    { name: 'category', label: 'Category', type: 'select', options: settings.categories }, { name: 'brand', label: 'Brand' }, ...(template.jobs === 'Alterations' ? [{ name: 'fabric', label: 'Fabric' }] : []),
     { name: 'collection', label: 'Collection / season' }, { name: 'supplierId', label: 'Supplier', type: 'select', options: suppliers.rows.map((s) => [s.id, s.name]) },
     { name: 'image', label: 'Product image', type: 'file', accept: 'image/*' }, { name: 'description', label: 'Description', type: 'textarea' },
   ];
@@ -89,7 +94,7 @@ export default function Products() {
 
   return (
     <>
-      <PageHead title="Products & Designs">
+      <PageHead title={template.productsMenu}>
         {can('importProducts') && <>
           <a className="btn ghost" download="stock-template.csv" href={`data:text/csv,${encodeURIComponent(TEMPLATE)}`}>CSV template</a>
           <label className="btn ghost"><Upload size={15} /> Import CSV<input type="file" accept=".csv" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importCsv(f); }} /></label>

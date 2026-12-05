@@ -20,7 +20,7 @@ export default function Notifications() {
 
   const reminders: [string, string][] = [];
   const overdue = alterations.rows.filter((a) => ALTERATION_OPEN.includes(a.status) && a.expectedDate < today);
-  if (overdue.length) reminders.push([`${overdue.length} alteration(s) overdue`, '/app/alterations']);
+  if (overdue.length) reminders.push([`${overdue.length} job(s) overdue`, '/app/alterations']);
   const owing = customers.rows.filter((c) => c.balance > 0);
   if (owing.length) reminders.push([`${owing.length} customer(s) owe ${rs(sum(owing, (c) => c.balance))}`, '/app/customers']);
   const drafts = payroll.rows.filter((p) => p.status === 'draft').length;

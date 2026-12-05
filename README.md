@@ -94,3 +94,9 @@ Sale and purchase line items are stored inside their parent document.
 ## Limits to know
 
 Screens load whole collections, which is fine for a single shop's early volume. After tens of thousands of invoices, add date-bounded queries and pagination to control read cost.
+
+## Websites for other businesses
+
+The platform owner opens **Websites** in the menu, chooses a template (clothing, mobile phone shop, water filter shop) and enters the business details. The new website lives at `/s/<name>`; its records are kept under `tenants/<name>/`, separate from the original shop and from each other. The owner sets a password from the emailed link and signs in on `/s/<name>/login/admin`.
+
+Going live needs both the web app (Vercel) and `firestore.rules` deployed. All websites share one Firebase project, so they also share its free-plan limits.

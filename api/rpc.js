@@ -1,20 +1,10 @@
 // server/vercel.ts
 import { createHash } from "node:crypto";
 import { getAuth as getAuth2 } from "firebase-admin/auth";
-import { getFirestore as getFirestore2 } from "firebase-admin/firestore";
 import { HttpsError as HttpsError3 } from "firebase-functions/v2/https";
 
-// functions/src/index.ts
-import { randomBytes } from "node:crypto";
-import { cert, initializeApp } from "firebase-admin/app";
-import { getAuth } from "firebase-admin/auth";
-import { FieldValue } from "firebase-admin/firestore";
-import { setGlobalOptions } from "firebase-functions/v2";
-import { HttpsError as HttpsError2, onCall } from "firebase-functions/v2/https";
-import { onSchedule } from "firebase-functions/v2/scheduler";
-import { z as z4 } from "zod";
-
 // functions/src/core.ts
+import { AsyncLocalStorage } from "node:async_hooks";
 import { getFirestore } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 
@@ -145,7 +135,21 @@ function computePayroll(i) {
 }
 
 // functions/src/core.ts
-var db = () => getFirestore();
+var tenant = new AsyncLocalStorage();
+var inTenant = (site, fn) => tenant.run(site, fn);
+var siteId = () => tenant.getStore() ?? "";
+var db = () => {
+  const fs = getFirestore();
+  const site = siteId();
+  const at = (path) => site ? `tenants/${site}/${path}` : path;
+  return {
+    doc: (path) => fs.doc(at(path)),
+    collection: (name) => fs.collection(at(name)),
+    listCollections: () => site ? fs.doc(`tenants/${site}`).listCollections() : fs.listCollections(),
+    batch: () => fs.batch(),
+    runTransaction: (fn) => fs.runTransaction(fn)
+  };
+};
 var fail = (message, code = "failed-precondition") => {
   throw new HttpsError(code, message);
 };
@@ -174,7 +178,7 @@ var Unit = class {
   async query(q) {
     const snap = await this.tx.get(q);
     return snap.docs.map((d) => {
-      const path = d.ref.path;
+      const path = d.ref.path.replace(/^tenants\/[^/]+\//, "");
       if (!this.cache.has(path)) this.cache.set(path, { ...d.data(), id: d.id });
       return { ...this.cache.get(path) };
     });
@@ -254,6 +258,16 @@ async function run(actor, fn) {
     return result;
   });
 }
+
+// functions/src/index.ts
+import { randomBytes } from "node:crypto";
+import { cert, initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
+import { FieldValue, getFirestore as getFirestore2 } from "firebase-admin/firestore";
+import { setGlobalOptions } from "firebase-functions/v2";
+import { HttpsError as HttpsError2, onCall } from "firebase-functions/v2/https";
+import { onSchedule } from "firebase-functions/v2/scheduler";
+import { z as z4 } from "zod";
 
 // functions/src/schemas.ts
 import { z } from "zod";
@@ -1125,15 +1139,60 @@ var ops = {
   })
 };
 
+// shared/templates.ts
+var TEMPLATE_KEYS = ["clothing", "mobile", "water"];
+var TEMPLATES = {
+  clothing: {
+    label: "Clothing store",
+    accent: "#c9a24b",
+    tagline: "For clothing shops in Pakistan",
+    headline: "Every suit, every rupee, accounted for.",
+    categories: CATEGORIES,
+    expenseCategories: EXPENSE_CATEGORIES,
+    variant: ["Color", "Size"],
+    jobs: "Alterations",
+    productsMenu: "Products & Designs"
+  },
+  mobile: {
+    label: "Mobile phone shop",
+    accent: "#3b82f6",
+    tagline: "Mobile phones, accessories and repairs",
+    headline: "Every handset, every repair, accounted for.",
+    categories: ["Smartphones", "Keypad Phones", "Tablets", "Used Phones", "Chargers & Cables", "Handsfree & Earbuds", "Covers & Protectors", "Power Banks", "SIM & Memory Cards", "Spare Parts"],
+    expenseCategories: EXPENSE_CATEGORIES.map((c) => c === "Alteration Work" ? "Repair Parts" : c),
+    variant: ["Color", "Storage / Model"],
+    jobs: "Repairs",
+    productsMenu: "Products & Models"
+  },
+  water: {
+    label: "Water filter shop",
+    accent: "#14b8a6",
+    tagline: "Water filters, installation and service",
+    headline: "Every filter, every service visit, accounted for.",
+    categories: ["RO Plants", "Domestic Filters", "Commercial Plants", "Filter Cartridges", "Membranes", "UV Systems", "Dispensers", "Pumps & Motors", "Fittings & Pipes", "Spare Parts"],
+    expenseCategories: EXPENSE_CATEGORIES.map((c) => c === "Alteration Work" ? "Installation & Service" : c),
+    variant: ["Type", "Capacity / Stages"],
+    jobs: "Installation & Service",
+    productsMenu: "Products & Models"
+  }
+};
+var SLUG = /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/;
+var OWNER_EMAIL = "muhammadumera104@gmail.com";
+
 // functions/src/index.ts
 var serviceAccount = process.env.FIREBASE_SERVICE_ACCOUNT;
 initializeApp(serviceAccount ? { credential: cert(JSON.parse(serviceAccount)) } : void 0);
 setGlobalOptions({ region: "asia-south1", maxInstances: 10 });
-var ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "muhammadumera104@gmail.com").toLowerCase();
+var ADMIN_EMAIL = (process.env.ADMIN_EMAIL || OWNER_EMAIL).toLowerCase();
 var ENFORCE_APP_CHECK = process.env.ENFORCE_APP_CHECK === "true";
 var handlers = { ...trade, ...ops };
 async function setRole(uid, role, extra = {}) {
-  await getAuth().setCustomUserClaims(uid, { role, ...extra });
+  if (!siteId()) await getAuth().setCustomUserClaims(uid, { role, ...extra });
+}
+var membership = (uid) => getFirestore2().doc(`memberships/${uid}`);
+var join = (uid) => membership(uid).set({ sites: FieldValue.arrayUnion(siteId() || "_main") }, { merge: true });
+async function inUse(uid) {
+  return (await membership(uid).get()).exists || (await getFirestore2().doc(`users/${uid}`).get()).exists;
 }
 async function ensureAuthUser(email2, displayName) {
   try {
@@ -1144,7 +1203,7 @@ async function ensureAuthUser(email2, displayName) {
   }
 }
 async function lockUnverified(user) {
-  if (user.emailVerified) return;
+  if (user.emailVerified || await inUse(user.uid)) return;
   await getAuth().updateUser(user.uid, { password: randomBytes(32).toString("base64url") });
   await getAuth().revokeRefreshTokens(user.uid);
 }
@@ -1159,6 +1218,7 @@ var accountActions = {
       if (profile) fail("This email already has an account", "already-exists");
       await lockUnverified(user);
       await setRole(user.uid, d.role, { empId: d.employeeId });
+      await join(user.uid);
       await run(actor, async (u) => {
         u.set(`users/${user.uid}`, { email: d.email, name: emp.name, role: d.role, empId: d.employeeId, active: true, createdAt: now() });
         await u.update(`employees/${d.employeeId}`, { uid: user.uid, email: d.email, role: d.role });
@@ -1183,6 +1243,7 @@ var accountActions = {
       if ((await db().doc(`users/${user.uid}`).get()).exists) fail("This email already has an account", "already-exists");
       await lockUnverified(user);
       await setRole(user.uid, "customer", { customerId: d.customerId });
+      await join(user.uid);
       await run(actor, async (u) => {
         u.set(`users/${user.uid}`, { email: d.email, name: customer.name, role: "customer", customerId: d.customerId, active: true, createdAt: now() });
         await u.update(`customers/${d.customerId}`, { uid: user.uid, email: d.email });
@@ -1205,7 +1266,6 @@ var accountActions = {
       await setRole(d.uid, d.role, profile.empId ? { empId: profile.empId } : {});
       await ref.update({ role: d.role });
       if (profile.empId) await db().doc(`employees/${profile.empId}`).update({ role: d.role });
-      await getAuth().revokeRefreshTokens(d.uid);
       await run(actor, async (u) => u.audit("setUserRole", d.uid, { from: profile.role, to: d.role }));
     }
   },
@@ -1213,8 +1273,7 @@ var accountActions = {
     schema: z4.object({ uid: id, active: z4.boolean() }),
     async handle(actor, d) {
       if (d.uid === actor.uid) fail("You cannot deactivate yourself");
-      await getAuth().updateUser(d.uid, { disabled: !d.active });
-      if (!d.active) await getAuth().revokeRefreshTokens(d.uid);
+      if (d.active && !siteId()) await getAuth().updateUser(d.uid, { disabled: false });
       await db().doc(`users/${d.uid}`).update({ active: d.active });
       await run(actor, async (u) => u.audit("setUserActive", d.uid, { active: d.active }));
     }
@@ -1277,7 +1336,7 @@ var accountActions = {
       const data = {};
       let documents = 0;
       for (const col of await db().listCollections()) {
-        if (col.id === "idempotency") continue;
+        if (["idempotency", "tenants", "memberships"].includes(col.id)) continue;
         const snap = await col.get();
         documents += snap.size;
         data[col.id] = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -1289,6 +1348,58 @@ var accountActions = {
     }
   }
 };
+function requirePlatform(actor, email2, verified) {
+  if (siteId() || actor.role !== "admin" || !verified || email2.toLowerCase() !== ADMIN_EMAIL) throw new HttpsError2("permission-denied", "Only the platform owner can manage websites");
+}
+var platformActions = {
+  createSite: {
+    schema: z4.object({
+      slug: z4.string().trim().toLowerCase().regex(SLUG, "use 3-40 small letters, numbers or dashes"),
+      template: z4.enum(TEMPLATE_KEYS),
+      shopName: req,
+      ownerName: req,
+      ownerEmail: email,
+      phone: text,
+      address: text,
+      tagline: text
+    }),
+    async handle(actor, d) {
+      const fs = getFirestore2();
+      const template = TEMPLATES[d.template];
+      const ownerEmail = d.ownerEmail.toLowerCase();
+      const publicRef = fs.doc(`sites/${d.slug}`);
+      await fs.runTransaction(async (tx) => {
+        if ((await tx.get(publicRef)).exists) fail("This web address is already taken", "already-exists");
+        const createdAt = now();
+        tx.set(publicRef, { shopName: d.shopName, template: d.template, tagline: d.tagline, phone: d.phone, address: d.address, active: true, createdAt });
+        tx.set(fs.doc(`site_owners/${d.slug}`), { ownerEmail, ownerName: d.ownerName, createdAt });
+        tx.set(fs.doc(`tenants/${d.slug}/settings/business`), { ...DEFAULT_SETTINGS, shopName: d.shopName, phone: d.phone, address: d.address, categories: template.categories, expenseCategories: template.expenseCategories });
+        for (const a of DEFAULT_ACCOUNTS) tx.set(fs.doc(`tenants/${d.slug}/accounts/${a.id}`), { name: a.name, type: a.type, balance: 0, createdAt });
+      });
+      const { user } = await ensureAuthUser(ownerEmail, d.ownerName);
+      await lockUnverified(user);
+      await inTenant(d.slug, () => join(user.uid));
+      await run(actor, async (u) => u.audit("createSite", d.slug, { template: d.template }));
+      return { slug: d.slug };
+    }
+  },
+  setSiteActive: {
+    schema: z4.object({ slug: z4.string().regex(SLUG), active: z4.boolean() }),
+    async handle(actor, d) {
+      await getFirestore2().doc(`sites/${d.slug}`).update({ active: d.active });
+      await run(actor, async (u) => u.audit("setSiteActive", d.slug, { active: d.active }));
+    }
+  }
+};
+async function forSite(request, fn) {
+  const { site = "", ...data } = request.data ?? {};
+  if (site === "") return inTenant("", () => fn(data));
+  if (typeof site !== "string" || !SLUG.test(site)) throw new HttpsError2("invalid-argument", "Unknown website");
+  const found = (await getFirestore2().doc(`sites/${site}`).get()).data();
+  if (!found) throw new HttpsError2("not-found", "This website does not exist");
+  if (!found.active) throw new HttpsError2("permission-denied", "This website is switched off");
+  return inTenant(site, () => fn(data));
+}
 function requireAuth(request) {
   if (ENFORCE_APP_CHECK && !request.app) throw new HttpsError2("failed-precondition", "App verification failed");
   if (!request.auth) throw new HttpsError2("unauthenticated", "Please sign in");
@@ -1304,83 +1415,100 @@ function parse(schema, data) {
 }
 var erp = onCall({ enforceAppCheck: ENFORCE_APP_CHECK, cors: true, timeoutSeconds: 120 }, async (request) => {
   const auth = requireAuth(request);
-  const { action, data, requestId } = parse(z4.object({ action: z4.string(), data: z4.unknown(), requestId: z4.string().regex(/^[\w-]{8,64}$/) }), request.data);
-  const profile = (await db().doc(`users/${auth.uid}`).get()).data();
-  if (!profile || !profile.active) throw new HttpsError2("permission-denied", "Your account is not active");
-  const actor = { uid: auth.uid, role: profile.role, name: profile.name, empId: profile.empId, customerId: profile.customerId };
-  if (!Object.hasOwn(ACTIONS, action) || !ACTIONS[action].includes(actor.role)) throw new HttpsError2("permission-denied", "You do not have permission for this action");
-  try {
-    if (Object.hasOwn(accountActions, action)) return await accountActions[action].handle(actor, parse(accountActions[action].schema, data));
-    const handler2 = handlers[action];
-    const input = parse(handler2.schema, data);
-    return await run(actor, async (u) => {
-      const key = `idempotency/${actor.uid}_${requestId}`;
-      const done = await u.get(key);
-      if (done) {
-        if (done.action !== action) fail("Request id reused", "invalid-argument");
-        return done.result;
-      }
-      const result = await handler2.handle(u, input) ?? { ok: true };
-      u.set(key, { action, result, createdAt: now() });
-      return result;
-    });
-  } catch (e) {
-    if (e instanceof HttpsError2) throw e;
-    console.error(action, e);
-    throw new HttpsError2("internal", "Something went wrong. Please try again.");
-  }
+  return forSite(request, async (body) => {
+    const { action, data, requestId } = parse(z4.object({ action: z4.string(), data: z4.unknown(), requestId: z4.string().regex(/^[\w-]{8,64}$/) }), body);
+    const profile = (await db().doc(`users/${auth.uid}`).get()).data();
+    if (!profile || !profile.active) throw new HttpsError2("permission-denied", "Your account is not active");
+    const actor = { uid: auth.uid, role: profile.role, name: profile.name, empId: profile.empId, customerId: profile.customerId };
+    if (Object.hasOwn(platformActions, action)) {
+      requirePlatform(actor, String(auth.token.email ?? ""), auth.token.email_verified === true);
+      return platformActions[action].handle(actor, parse(platformActions[action].schema, data));
+    }
+    if (!Object.hasOwn(ACTIONS, action) || !ACTIONS[action].includes(actor.role)) throw new HttpsError2("permission-denied", "You do not have permission for this action");
+    try {
+      if (Object.hasOwn(accountActions, action)) return await accountActions[action].handle(actor, parse(accountActions[action].schema, data));
+      const handler2 = handlers[action];
+      const input = parse(handler2.schema, data);
+      return await run(actor, async (u) => {
+        const key = `idempotency/${actor.uid}_${requestId}`;
+        const done = await u.get(key);
+        if (done) {
+          if (done.action !== action) fail("Request id reused", "invalid-argument");
+          return done.result;
+        }
+        const result = await handler2.handle(u, input) ?? { ok: true };
+        u.set(key, { action, result, createdAt: now() });
+        return result;
+      });
+    } catch (e) {
+      if (e instanceof HttpsError2) throw e;
+      console.error(action, e);
+      throw new HttpsError2("internal", "Something went wrong. Please try again.");
+    }
+  });
 });
 var session = onCall({ enforceAppCheck: ENFORCE_APP_CHECK, cors: true }, async (request) => {
   const auth = requireAuth(request);
-  const input = parse(z4.object({ name: z4.string().trim().max(100).default(""), phone: z4.string().trim().max(30).default("") }), request.data);
-  const user = await getAuth().getUser(auth.uid);
-  const ref = db().doc(`users/${auth.uid}`);
-  const existing = (await ref.get()).data();
-  const email2 = (user.email ?? "").toLowerCase();
-  const isOwner = email2 === ADMIN_EMAIL;
-  if (isOwner && existing?.role !== "admin") {
-    if (!user.emailVerified) return { status: "verify_email" };
-    await setRole(auth.uid, "admin");
-    await ref.set({ email: email2, name: existing?.name ?? user.displayName ?? "Shop Owner", role: "admin", active: true, createdAt: existing?.createdAt ?? now() });
-    const batch = db().batch();
-    for (const a of DEFAULT_ACCOUNTS) {
-      const accountRef = db().doc(`accounts/${a.id}`);
-      if (!(await accountRef.get()).exists) batch.set(accountRef, { name: a.name, type: a.type, balance: 0, createdAt: now() });
+  return forSite(request, async (body) => {
+    const input = parse(z4.object({ name: z4.string().trim().max(100).default(""), phone: z4.string().trim().max(30).default("") }), body);
+    const user = await getAuth().getUser(auth.uid);
+    const ref = db().doc(`users/${auth.uid}`);
+    const existing = (await ref.get()).data();
+    const email2 = (user.email ?? "").toLowerCase();
+    const site = siteId();
+    const isOwner = email2 === (site ? (await getFirestore2().doc(`site_owners/${site}`).get()).data()?.ownerEmail : ADMIN_EMAIL);
+    if (isOwner && existing?.role !== "admin") {
+      if (!user.emailVerified) return { status: "verify_email" };
+      await setRole(auth.uid, "admin");
+      await join(auth.uid);
+      await ref.set({ email: email2, name: existing?.name ?? user.displayName ?? "Shop Owner", role: "admin", active: true, createdAt: existing?.createdAt ?? now() });
+      const batch = db().batch();
+      for (const a of DEFAULT_ACCOUNTS) {
+        const accountRef = db().doc(`accounts/${a.id}`);
+        if (!(await accountRef.get()).exists) batch.set(accountRef, { name: a.name, type: a.type, balance: 0, createdAt: now() });
+      }
+      if (!(await db().doc("settings/business").get()).exists) batch.set(db().doc("settings/business"), DEFAULT_SETTINGS);
+      batch.set(db().collection("audit_logs").doc(), { action: "bootstrapAdmin", target: auth.uid, details: {}, createdAt: now(), date: pkDate(), createdBy: auth.uid, createdByName: "system", role: "admin" });
+      await batch.commit();
+      return { status: "ready", role: "admin", refresh: true };
     }
-    if (!(await db().doc("settings/business").get()).exists) batch.set(db().doc("settings/business"), DEFAULT_SETTINGS);
-    batch.set(db().collection("audit_logs").doc(), { action: "bootstrapAdmin", target: auth.uid, details: {}, createdAt: now(), date: pkDate(), createdBy: auth.uid, createdByName: "system", role: "admin" });
-    await batch.commit();
-    return { status: "ready", role: "admin", refresh: true };
-  }
-  if (existing) {
-    if (!existing.active) throw new HttpsError2("permission-denied", "Your account has been deactivated");
-    if (user.customClaims?.role !== existing.role) {
-      await setRole(auth.uid, existing.role, existing.empId ? { empId: existing.empId } : existing.customerId ? { customerId: existing.customerId } : {});
-      return { status: "ready", role: existing.role, refresh: true };
+    if (existing) {
+      if (!existing.active) throw new HttpsError2("permission-denied", "Your account has been deactivated");
+      if (!site && user.customClaims?.role !== existing.role) {
+        await setRole(auth.uid, existing.role, existing.empId ? { empId: existing.empId } : existing.customerId ? { customerId: existing.customerId } : {});
+        return { status: "ready", role: existing.role, refresh: true };
+      }
+      return { status: "ready", role: existing.role };
     }
-    return { status: "ready", role: existing.role };
-  }
-  const name = input.name || user.displayName || email2.split("@")[0];
-  const customerId = auth.uid;
-  await run({ uid: auth.uid, role: "customer", name }, async (u) => {
-    if (await u.get(`users/${auth.uid}`)) return;
-    u.create("customers", { name, phone: input.phone, whatsapp: input.phone, email: email2, address: "", notes: "", discountPercent: 0, measurements: "", code: await u.nextNo("customer", "CUS"), registeredOn: pkDate(), balance: 0, totalPurchases: 0, totalPaid: 0, totalReturns: 0, storeCredit: 0, loyaltyPoints: 0, visits: 0, uid: auth.uid }, customerId);
-    u.set(`users/${auth.uid}`, { email: email2, name, role: "customer", customerId, active: true, createdAt: now() });
+    const name = input.name || user.displayName || email2.split("@")[0];
+    const customerId = auth.uid;
+    await run({ uid: auth.uid, role: "customer", name }, async (u) => {
+      if (await u.get(`users/${auth.uid}`)) return;
+      u.create("customers", { name, phone: input.phone, whatsapp: input.phone, email: email2, address: "", notes: "", discountPercent: 0, measurements: "", code: await u.nextNo("customer", "CUS"), registeredOn: pkDate(), balance: 0, totalPurchases: 0, totalPaid: 0, totalReturns: 0, storeCredit: 0, loyaltyPoints: 0, visits: 0, uid: auth.uid }, customerId);
+      u.set(`users/${auth.uid}`, { email: email2, name, role: "customer", customerId, active: true, createdAt: now() });
+    });
+    await setRole(auth.uid, "customer", { customerId });
+    await join(auth.uid);
+    return { status: "ready", role: "customer", refresh: true };
   });
-  await setRole(auth.uid, "customer", { customerId });
-  return { status: "ready", role: "customer", refresh: true };
 });
 var updateMyProfile = onCall({ enforceAppCheck: ENFORCE_APP_CHECK, cors: true }, async (request) => {
   const auth = requireAuth(request);
-  const d = parse(z4.object({ name: req, phone: text, whatsapp: text, address: text }), request.data);
-  const profile = (await db().doc(`users/${auth.uid}`).get()).data();
-  if (!profile?.active || profile.role !== "customer") throw new HttpsError2("permission-denied", "Not allowed");
-  await db().doc(`customers/${profile.customerId}`).update({ ...d, updatedAt: now() });
-  await db().doc(`users/${auth.uid}`).update({ name: d.name });
-  return { ok: true };
+  return forSite(request, async (body) => {
+    const d = parse(z4.object({ name: req, phone: text, whatsapp: text, address: text }), body);
+    const profile = (await db().doc(`users/${auth.uid}`).get()).data();
+    if (!profile?.active || profile.role !== "customer") throw new HttpsError2("permission-denied", "Not allowed");
+    await db().doc(`customers/${profile.customerId}`).update({ ...d, updatedAt: now() });
+    await db().doc(`users/${auth.uid}`).update({ name: d.name });
+    return { ok: true };
+  });
 });
 var dailyClosing = onSchedule({ schedule: "55 23 * * *", timeZone: "Asia/Karachi" }, () => closeDay(pkDate()));
 async function closeDay(date2) {
+  const sites = await getFirestore2().collection("sites").where("active", "==", true).get();
+  for (const site of ["", ...sites.docs.map((d) => d.id)]) await inTenant(site, () => closeSiteDay(date2));
+}
+async function closeSiteDay(date2) {
   const get = async (col) => (await db().collection(col).where("date", "==", date2).get()).docs.map((d) => d.data());
   const [sales, expenses, returns, txs] = await Promise.all([get("sales"), get("expenses"), get("returns"), get("financial_transactions")]);
   await db().doc(`daily_closings/${date2}`).set({
@@ -1403,16 +1531,19 @@ async function closeDay(date2) {
 
 // server/vercel.ts
 var uploadSignature = {
-  async run({ auth, data }) {
-    const kind = data?.folder;
-    if (kind !== "products" && kind !== "receipts") throw new HttpsError3("invalid-argument", "Unknown upload type");
-    const profile = (await getFirestore2().doc(`users/${auth.uid}`).get()).data();
-    if (!profile?.active || !can(profile.role, kind === "products" ? "saveProduct" : "addExpense")) throw new HttpsError3("permission-denied", "You do not have permission to upload this");
-    const [cloudName, apiKey, secret] = ["CLOUD_NAME", "API_KEY", "API_SECRET"].map((k) => (process.env[`CLOUDINARY_${k}`] ?? "").replace(/^[\s"']+|[\s"']+$/g, ""));
-    if (!cloudName || !apiKey || !secret) throw new HttpsError3("failed-precondition", "Image uploads are not configured yet");
-    const params = { allowed_formats: "jpg,jpeg,png,webp,pdf", folder: `erp/${kind}`, timestamp: String(Math.floor(Date.now() / 1e3)) };
-    const signature = createHash("sha1").update(Object.entries(params).map(([k, v]) => `${k}=${v}`).join("&") + secret).digest("hex");
-    return { cloudName, fields: { ...params, api_key: apiKey, signature } };
+  async run(request) {
+    return forSite(request, async (data) => {
+      const { auth } = request;
+      const kind = data?.folder;
+      if (kind !== "products" && kind !== "receipts") throw new HttpsError3("invalid-argument", "Unknown upload type");
+      const profile = (await db().doc(`users/${auth.uid}`).get()).data();
+      if (!profile?.active || !can(profile.role, kind === "products" ? "saveProduct" : "addExpense")) throw new HttpsError3("permission-denied", "You do not have permission to upload this");
+      const [cloudName, apiKey, secret] = ["CLOUD_NAME", "API_KEY", "API_SECRET"].map((k) => (process.env[`CLOUDINARY_${k}`] ?? "").replace(/^[\s"']+|[\s"']+$/g, ""));
+      if (!cloudName || !apiKey || !secret) throw new HttpsError3("failed-precondition", "Image uploads are not configured yet");
+      const params = { allowed_formats: "jpg,jpeg,png,webp,pdf", folder: siteId() ? `erp/${siteId()}/${kind}` : `erp/${kind}`, timestamp: String(Math.floor(Date.now() / 1e3)) };
+      const signature = createHash("sha1").update(Object.entries(params).map(([k, v]) => `${k}=${v}`).join("&") + secret).digest("hex");
+      return { cloudName, fields: { ...params, api_key: apiKey, signature } };
+    });
   }
 };
 var functions = { erp, session, updateMyProfile, uploadSignature };

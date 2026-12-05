@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { getFirestore, type Transaction, type Query } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { DEFAULT_SETTINGS, METHOD_ACCOUNT, money, pkDate, type PaymentMethod, type Role, type Settings } from '../../shared/domain';
@@ -5,7 +6,24 @@ import { DEFAULT_SETTINGS, METHOD_ACCOUNT, money, pkDate, type PaymentMethod, ty
 export type Doc = Record<string, any>;
 export interface Actor { uid: string; role: Role; name: string; empId?: string; customerId?: string }
 
-export const db = () => getFirestore();
+/** Which website a request is for. Empty = the original shop, whose records stay at the top level. */
+const tenant = new AsyncLocalStorage<string>();
+export const inTenant = <T>(site: string, fn: () => T): T => tenant.run(site, fn);
+export const siteId = () => tenant.getStore() ?? '';
+
+/** Every business read and write goes through here, so one website can never reach another's records. */
+export const db = () => {
+  const fs = getFirestore();
+  const site = siteId();
+  const at = (path: string) => (site ? `tenants/${site}/${path}` : path);
+  return {
+    doc: (path: string) => fs.doc(at(path)),
+    collection: (name: string) => fs.collection(at(name)),
+    listCollections: () => (site ? fs.doc(`tenants/${site}`).listCollections() : fs.listCollections()),
+    batch: () => fs.batch(),
+    runTransaction: <T>(fn: (tx: Transaction) => Promise<T>) => fs.runTransaction(fn),
+  };
+};
 export const fail = (message: string, code: 'failed-precondition' | 'invalid-argument' | 'not-found' | 'permission-denied' | 'already-exists' = 'failed-precondition'): never => {
   throw new HttpsError(code, message);
 };
@@ -35,7 +53,7 @@ export class Unit {
   async query(q: Query): Promise<Doc[]> {
     const snap = await this.tx.get(q);
     return snap.docs.map((d) => {
-      const path = d.ref.path;
+      const path = d.ref.path.replace(/^tenants\/[^/]+\//, '');
       if (!this.cache.has(path)) this.cache.set(path, { ...d.data(), id: d.id });
       return { ...this.cache.get(path)! };
     });

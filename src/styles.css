@@ -241,3 +241,7 @@ td select { padding: .25em .4em; }
   .print-area { position: absolute; inset: 0 auto auto 0; width: 100%; margin: 0; }
   .modal { max-height: none; border: 0; box-shadow: none; overflow: visible; }
 }
+
+/* Other businesses' front pages take their template colour (set as --gold). */
+.landing.themed .eyebrow, .landing.themed h1 em { color: var(--gold); background: none; -webkit-text-fill-color: currentColor; }
+.landing.themed .btn.gold, [data-theme='dark'] .landing.themed .btn.gold { background: var(--gold); border-color: var(--gold); color: #08121f; }

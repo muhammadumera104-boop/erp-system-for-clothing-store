@@ -1,11 +1,13 @@
 import { httpsCallable } from 'firebase/functions';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { auth, emulated, functions, storage } from './firebase';
+import { site } from './tenant';
 
 export const newRequestId = (): string => crypto.randomUUID();
 
 /** Runs a server function: Cloud Functions emulator locally, the Vercel function when live. */
 export async function call<T = any>(name: 'erp' | 'session' | 'updateMyProfile' | 'uploadSignature', data: object): Promise<T> {
+  data = site ? { ...data, site } : data;
   // JSON round-trip: drops empty (undefined) fields as the live request does; the callable SDK would send null.
   if (emulated) return (await httpsCallable(functions, name, { timeout: 120000 })(JSON.parse(JSON.stringify(data)))).data as T;
   const token = await auth.currentUser?.getIdToken();

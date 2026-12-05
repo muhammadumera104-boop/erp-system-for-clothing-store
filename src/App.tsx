@@ -2,6 +2,7 @@ import { Component, lazy, Suspense, type ReactNode } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { Layout, NAV } from './components/Layout';
 import { useAuth } from './lib/auth';
+import { useSite } from './lib/site';
 import Landing from './pages/Landing';
 import Login, { homeFor } from './pages/Login';
 
@@ -25,6 +26,7 @@ const pages: Record<string, React.LazyExoticComponent<() => ReactNode>> = {
   notifications: lazy(() => import('./pages/Notifications')),
   users: lazy(() => import('./pages/Users')),
   settings: lazy(() => import('./pages/SettingsPage')),
+  sites: lazy(() => import('./pages/Sites')),
 };
 const Portal = lazy(() => import('./pages/CustomerPortal'));
 
@@ -54,6 +56,9 @@ function Allowed({ path }: { path: string }) {
 }
 
 export default function App() {
+  const { loading, missing } = useSite();
+  if (loading) return <Loading />;
+  if (missing) return <div className="empty">This website does not exist or has been switched off. <a href="/">Go to the main page</a></div>;
   return (
     <Routes>
       <Route path="/" element={<Landing />} />
