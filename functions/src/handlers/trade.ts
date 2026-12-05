@@ -31,12 +31,14 @@ async function claimBarcode(u: Unit, barcode: string, variantId: string) {
 async function saveProductData(u: Unit, p: z.infer<typeof s.product>) {
   const productId = p.id || newId();
   const old = p.id ? await u.need(`products/${p.id}`, 'Product') : null;
+  const code = old?.code ?? (await u.nextNo('product', 'PRD'));
+  // A design number is optional: the product code stands in for it.
+  p = { ...p, designNumber: p.designNumber || old?.designNumber || code };
   const designKey = `design_numbers/${encodeURIComponent(p.designNumber.toLowerCase())}`;
   const taken = await u.get(designKey);
   if (taken && taken.productId !== productId) fail(`Design number ${p.designNumber} already exists`, 'already-exists');
   u.set(designKey, { productId });
   const { variants, id: _id, ...info } = p;
-  const code = old?.code ?? (await u.nextNo('product', 'PRD'));
   u.set(`products/${productId}`, { ...(old ?? { createdAt: now(), createdBy: u.actor.uid }), ...info, code, updatedAt: now() });
 
   for (const input of variants) {
@@ -324,6 +326,17 @@ export const trade: Record<string, Handler> = {
     await u.update(`customers/${d.customerId}`, { totalPaid: money((customer.totalPaid ?? 0) + d.amount) });
     u.audit('receivePayment', d.customerId, { amount: d.amount });
     return { id: payId };
+  }),
+
+  /** Shop history from before the ERP: changes the customer's khata only, never stock or cash. */
+  addKhataEntry: h(z.object({ customerId: s.id, type: z.enum(['purchase', 'payment']), date: s.date, amount: s.positive, description: s.req }), async (u, d) => {
+    if (d.date > pkDate()) fail('Date cannot be in the future', 'invalid-argument');
+    const customer = await u.need(`customers/${d.customerId}`, 'Customer');
+    const bought = d.type === 'purchase';
+    await u.ledger('customer', d.customerId, bought ? d.amount : 0, bought ? 0 : d.amount, d.description, '', d.date);
+    const key = bought ? 'totalPurchases' : 'totalPaid';
+    await u.update(`customers/${d.customerId}`, { [key]: money((customer[key] ?? 0) + d.amount) });
+    u.audit('addKhataEntry', d.customerId, d);
   }),
 
   saveSupplier: h(z.object({ id: s.id.optional(), name: s.req, phone: s.text, email: s.text, address: s.text, notes: s.text }), async (u, d) => {

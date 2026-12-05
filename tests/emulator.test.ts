@@ -243,6 +243,26 @@ describe('ERP workflows', () => {
       await expect(signInWithEmailAndPassword(squatter.auth, email, PASSWORD)).rejects.toThrow(/wrong-password|invalid-credential/);
     }
   });
+
+  it('saves a product with only a name and price', async () => {
+    const a = await admin.call('saveProduct', { name: 'Ramsha', variants: [{ sellingPrice: 2500, purchasePrice: '' }] });
+    await admin.call('saveProduct', { name: 'Ramsha Two', variants: [{ sellingPrice: 2600, purchasePrice: '' }] });
+    expect((await admin.one(`products/${a.id}`)).designNumber).toBe(a.code);
+  });
+
+  it('lets the owner record old khata history that only that customer can read', async () => {
+    const uid = customer.auth.currentUser!.uid;
+    const before = await admin.one(`customers/${uid}`);
+    const cash = (await admin.one('accounts/cash')).balance;
+    await admin.call('addKhataEntry', { customerId: uid, type: 'purchase', date: '2026-01-15', amount: 5000, description: 'Old bill' });
+    await admin.call('addKhataEntry', { customerId: uid, type: 'payment', date: '2026-02-01', amount: 2000, description: 'Old payment' });
+    expect((await customer.one(`customers/${uid}`)).balance).toBe(before.balance + 3000);
+    expect((await admin.one('accounts/cash')).balance).toBe(cash);
+    const khata = await customer.rows('ledger_entries', ['partyUid', uid]);
+    expect(khata.find((e) => e.description === 'Old bill').date).toBe('2026-01-15');
+    await denied(other.rows('ledger_entries', ['partyUid', uid]));
+    await expect(customer.call('addKhataEntry', { customerId: uid, type: 'payment', date: today, amount: 1, description: 'x' })).rejects.toThrow(/permission/);
+  });
 });
 
 describe('Vercel server adapter', () => {

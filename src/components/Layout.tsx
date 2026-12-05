@@ -5,6 +5,7 @@ import { ROLE_LABELS, type Role } from '../../shared/domain';
 import { useAuth } from '../lib/auth';
 import { useRows } from '../lib/data';
 import { usePrefs } from '../lib/i18n';
+import { ChangePassword } from './ChangePassword';
 
 const SELL: Role[] = ['admin', 'manager', 'cashier', 'salesperson'];
 const STOCK: Role[] = ['admin', 'manager', 'inventory'];
@@ -65,6 +66,7 @@ export function Layout() {
           <div className="who"><UserRound size={16} /><span><b>{profile!.name}</b><small>{ROLE_LABELS[profile!.role]}</small></span></div>
           <div className="actions">
             <PrefButtons />
+            <ChangePassword />
             <button type="button" className="btn ghost sm" onClick={logout}><LogOut size={15} /> {t('Sign out')}</button>
           </div>
         </div>

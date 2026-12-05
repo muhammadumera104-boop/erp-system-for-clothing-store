@@ -67,7 +67,7 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
 // ---- forms ----
 export type Option = string | [value: string, label: string];
 export interface Field {
-  name: string; label: string; type?: 'text' | 'number' | 'date' | 'month' | 'time' | 'email' | 'select' | 'textarea' | 'checkbox' | 'file';
+  name: string; label: string; type?: 'text' | 'number' | 'date' | 'month' | 'time' | 'email' | 'password' | 'select' | 'textarea' | 'checkbox' | 'file';
   options?: Option[]; required?: boolean; full?: boolean; hint?: string; min?: number; step?: number; accept?: string;
 }
 export type Values = Record<string, any>;

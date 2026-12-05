@@ -8,6 +8,7 @@ import { useAuth } from '../lib/auth';
 import { useRows, type Row } from '../lib/data';
 import { auth } from '../lib/firebase';
 import { dmy, rs } from '../lib/format';
+import { pkDate } from '../../shared/domain';
 import { Invoice } from './Pos';
 
 const FIELDS: Field[] = [
@@ -31,6 +32,7 @@ function Detail({ customer, onClose }: { customer: Row; onClose: () => void }) {
   const [pay, setPay] = useState(false);
   const [invite, setInvite] = useState(false);
   const [invoice, setInvoice] = useState('');
+  const [old, setOld] = useState(false);
   return (
     <Modal title={`${customer.name} · ${customer.code}`} onClose={onClose} wide>
       <p className="muted">{customer.phone} {customer.email} {customer.address} · registered {dmy(customer.registeredOn)} · {customer.uid ? 'has portal login' : 'no portal login'}</p>
@@ -43,6 +45,7 @@ function Detail({ customer, onClose }: { customer: Row; onClose: () => void }) {
       </div>
       <div className="actions">
         {can('receivePayment') && customer.balance > 0 && <button className="btn" onClick={() => setPay(true)}>Receive payment</button>}
+        {can('addKhataEntry') && <button className="btn ghost" onClick={() => setOld(true)}>Add old history</button>}
         {can('inviteCustomer') && !customer.uid && <button className="btn ghost" onClick={() => setInvite(true)}>Invite to customer portal</button>}
       </div>
       <Tabs<Tab> tabs={books ? ['Ledger', 'Invoices', 'Payments', 'Returns', 'Alterations'] : ['Alterations']} value={tab} onChange={setTab} />
@@ -54,6 +57,9 @@ function Detail({ customer, onClose }: { customer: Row; onClose: () => void }) {
       {pay && <FormModal title="Receive payment" onClose={() => setPay(false)} initial={{ method: 'cash', amount: customer.balance }}
         fields={[{ name: 'amount', label: 'Amount', type: 'number', required: true }, methodField, { name: 'saleId', label: 'Apply to invoice', type: 'select', options: sales.rows.filter((s) => s.balance > 0).map((s) => [s.id, `${s.invoiceNo} (${rs(s.balance)})`]), hint: 'Empty = oldest first' }, { name: 'reference', label: 'Reference' }]}
         submit={(v, rid) => api('receivePayment', { ...v, saleId: v.saleId || undefined, customerId: customer.id }, rid)} />}
+      {old && <FormModal title="Add old history" onClose={() => setOld(false)} initial={{ type: 'purchase', date: pkDate() }}
+        fields={[{ name: 'type', label: 'Type', type: 'select', required: true, options: [['purchase', 'Old purchase (customer owes)'], ['payment', 'Old payment (customer paid)']] }, { name: 'date', label: 'Date', type: 'date', required: true }, { name: 'amount', label: 'Amount', type: 'number', required: true }, { name: 'description', label: 'Details', required: true, hint: 'Stock and cash are not changed' }]}
+        submit={(v, rid) => api('addKhataEntry', { ...v, customerId: customer.id }, rid)} />}
       {invite && <FormModal title="Invite customer" submitLabel="Send invitation" success="Invitation email sent" onClose={() => setInvite(false)} initial={{ email: customer.email }}
         fields={[{ name: 'email', label: 'Email', type: 'email', required: true, full: true }]}
         submit={async (v, rid) => { await api('inviteCustomer', { customerId: customer.id, email: v.email }, rid); await sendPasswordResetEmail(auth, v.email); }} />}

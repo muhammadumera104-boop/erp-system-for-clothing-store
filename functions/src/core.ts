@@ -94,12 +94,12 @@ export class Unit {
   }
 
   /** Party ledger. debit raises what a customer owes; for suppliers it raises what we owe. */
-  async ledger(partyType: 'customer' | 'supplier', partyId: string, debit: number, credit: number, description: string, refId = '') {
+  async ledger(partyType: 'customer' | 'supplier', partyId: string, debit: number, credit: number, description: string, refId = '', date = pkDate()) {
     const col = partyType === 'customer' ? 'customers' : 'suppliers';
     const party = await this.need(`${col}/${partyId}`, partyType);
     const balance = money((party.balance ?? 0) + debit - credit);
     await this.update(`${col}/${partyId}`, { balance });
-    this.create('ledger_entries', { partyType, partyId, partyUid: party.uid ?? '', date: pkDate(), debit: money(debit), credit: money(credit), balanceAfter: balance, description, refId });
+    this.create('ledger_entries', { partyType, partyId, partyUid: party.uid ?? '', date, debit: money(debit), credit: money(credit), balanceAfter: balance, description, refId });
   }
 }
 

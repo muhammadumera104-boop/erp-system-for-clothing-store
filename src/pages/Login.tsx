@@ -10,7 +10,7 @@ import { useT } from '../lib/i18n';
 const PORTALS = {
   admin: { title: 'Owner sign in', note: 'For the shop administrator only.', allows: (r: string) => r === 'admin' },
   staff: { title: 'Employee sign in', note: 'Use the email the owner registered for you. First time? Use “Forgot password?” to set one.', allows: (r: string) => r !== 'admin' && r !== 'customer' },
-  customer: { title: 'Customer sign in', note: 'See your invoices, balance and alteration status.', allows: (r: string) => r === 'customer' },
+  customer: { title: 'Customer sign in', note: 'See your payment due and purchase history.', allows: (r: string) => r === 'customer' },
 };
 type Portal = keyof typeof PORTALS;
 export const homeFor = (role: string) => (role === 'customer' ? '/my' : role === 'tailor' || role === 'delivery' ? '/app/me' : '/app');

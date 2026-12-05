@@ -43,6 +43,7 @@ var ACTIONS = {
   recordVisit: SELL,
   receivePayment: [...COUNTER, "accountant"],
   createSale: SELL,
+  addKhataEntry: A,
   saveSupplier: [...STOCK, "accountant"],
   createPurchase: STOCK,
   receivePurchase: STOCK,
@@ -237,12 +238,12 @@ var Unit = class {
     });
   }
   /** Party ledger. debit raises what a customer owes; for suppliers it raises what we owe. */
-  async ledger(partyType, partyId, debit, credit, description, refId = "") {
+  async ledger(partyType, partyId, debit, credit, description, refId = "", date2 = pkDate()) {
     const col = partyType === "customer" ? "customers" : "suppliers";
     const party = await this.need(`${col}/${partyId}`, partyType);
     const balance = money((party.balance ?? 0) + debit - credit);
     await this.update(`${col}/${partyId}`, { balance });
-    this.create("ledger_entries", { partyType, partyId, partyUid: party.uid ?? "", date: pkDate(), debit: money(debit), credit: money(credit), balanceAfter: balance, description, refId });
+    this.create("ledger_entries", { partyType, partyId, partyUid: party.uid ?? "", date: date2, debit: money(debit), credit: money(credit), balanceAfter: balance, description, refId });
   }
 };
 async function run(actor, fn) {
@@ -284,9 +285,9 @@ var variant = z.object({
 var product = z.object({
   id: id.optional(),
   name: req,
-  designNumber: req,
+  designNumber: text,
   designName: text,
-  category: req,
+  category: text,
   brand: text,
   fabric: text,
   collection: text,
@@ -341,12 +342,13 @@ async function claimBarcode(u, barcode, variantId) {
 async function saveProductData(u, p) {
   const productId = p.id || newId();
   const old = p.id ? await u.need(`products/${p.id}`, "Product") : null;
+  const code = old?.code ?? await u.nextNo("product", "PRD");
+  p = { ...p, designNumber: p.designNumber || old?.designNumber || code };
   const designKey = `design_numbers/${encodeURIComponent(p.designNumber.toLowerCase())}`;
   const taken = await u.get(designKey);
   if (taken && taken.productId !== productId) fail(`Design number ${p.designNumber} already exists`, "already-exists");
   u.set(designKey, { productId });
   const { variants, id: _id, ...info } = p;
-  const code = old?.code ?? await u.nextNo("product", "PRD");
   u.set(`products/${productId}`, { ...old ?? { createdAt: now(), createdBy: u.actor.uid }, ...info, code, updatedAt: now() });
   for (const input of variants) {
     const variantId = input.id || newId();
@@ -678,6 +680,16 @@ var trade = {
     await u.update(`customers/${d.customerId}`, { totalPaid: money((customer.totalPaid ?? 0) + d.amount) });
     u.audit("receivePayment", d.customerId, { amount: d.amount });
     return { id: payId };
+  }),
+  /** Shop history from before the ERP: changes the customer's khata only, never stock or cash. */
+  addKhataEntry: h(z2.object({ customerId: id, type: z2.enum(["purchase", "payment"]), date, amount: positive, description: req }), async (u, d) => {
+    if (d.date > pkDate()) fail("Date cannot be in the future", "invalid-argument");
+    const customer = await u.need(`customers/${d.customerId}`, "Customer");
+    const bought = d.type === "purchase";
+    await u.ledger("customer", d.customerId, bought ? d.amount : 0, bought ? 0 : d.amount, d.description, "", d.date);
+    const key = bought ? "totalPurchases" : "totalPaid";
+    await u.update(`customers/${d.customerId}`, { [key]: money((customer[key] ?? 0) + d.amount) });
+    u.audit("addKhataEntry", d.customerId, d);
   }),
   saveSupplier: h(z2.object({ id: id.optional(), name: req, phone: text, email: text, address: text, notes: text }), async (u, d) => {
     const { id: id2, ...info } = d;

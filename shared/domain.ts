@@ -22,7 +22,7 @@ const STAFF: Role[] = [...STAFF_ROLES];
 export const ACTIONS: Record<string, Role[]> = {
   createStaffUser: A, setUserRole: A, setUserActive: A, inviteCustomer: AM, saveSettings: A, saveAccount: A, exportBackup: A,
   saveProduct: STOCK, archiveProduct: STOCK, adjustStock: STOCK, importProducts: STOCK,
-  saveCustomer: SELL, recordVisit: SELL, receivePayment: [...COUNTER, 'accountant'], createSale: SELL,
+  saveCustomer: SELL, recordVisit: SELL, receivePayment: [...COUNTER, 'accountant'], createSale: SELL, addKhataEntry: A,
   saveSupplier: [...STOCK, 'accountant'], createPurchase: STOCK, receivePurchase: STOCK, supplierReturn: STOCK, paySupplier: [...AM, 'accountant'],
   saveAlteration: SELL, setAlterationStatus: [...SELL, 'tailor'], alterationPayment: COUNTER,
   createReturn: COUNTER,

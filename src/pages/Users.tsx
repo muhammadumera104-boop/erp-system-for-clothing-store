@@ -1,7 +1,8 @@
 import { sendPasswordResetEmail } from 'firebase/auth';
+import { UserPlus } from 'lucide-react';
 import { useState } from 'react';
-import { ROLE_LABELS, STAFF_ROLES, type Role } from '../../shared/domain';
-import { Badge, col, PageHead, Table, Tabs, useRun } from '../components/ui';
+import { pkDate, ROLE_LABELS, STAFF_ROLES, type Role } from '../../shared/domain';
+import { Badge, col, FormModal, PageHead, Table, Tabs, useRun } from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useRows, type Row } from '../lib/data';
@@ -16,10 +17,33 @@ export default function Users() {
   const logs = useRows('audit_logs');
   const [tab, setTab] = useState<Tab>('Accounts');
   const [run, busy] = useRun();
+  const [adding, setAdding] = useState(false);
+
+  /** Creates the record, then its login, then emails a link where the person sets their own password. */
+  const addUser = async (v: Record<string, any>, rid: string) => {
+    const email = v.email.trim().toLowerCase();
+    if (users.rows.some((u) => u.email?.toLowerCase() === email)) throw new Error('This email already has an account');
+    if (v.role === 'customer') {
+      const { id } = await api<{ id: string }>('saveCustomer', { name: v.name, phone: v.phone, email }, `${rid}-record`);
+      await api('inviteCustomer', { customerId: id, email }, `${rid}-login`);
+    } else {
+      if (v.role === 'admin' && !confirm(`Give ${v.name} full owner access?`)) throw new Error('User not added');
+      const { id } = await api<{ id: string }>('saveEmployee', { name: v.name, phone: v.phone, email, jobTitle: ROLE_LABELS[v.role as Role], joiningDate: pkDate(), salary: v.salary || 0, salaryType: 'monthly' }, `${rid}-record`);
+      await api('createStaffUser', { employeeId: id, email, role: v.role }, `${rid}-login`);
+    }
+    await sendPasswordResetEmail(auth, email);
+  };
   return (
     <>
-      <PageHead title="User Management" />
-      <p className="muted">Create employee logins from the Employees page and customer logins from the customer’s profile.</p>
+      <PageHead title="User Management"><button className="btn" onClick={() => setAdding(true)}><UserPlus size={15} /> Add user</button></PageHead>
+      <p className="muted">The new person gets an email to set their own password. For someone already saved as an employee or customer, create the login from their own page.</p>
+      {adding && <FormModal title="Add user" success="User added. A password email has been sent." onClose={() => setAdding(false)} initial={{ role: 'customer' }}
+        fields={[
+          { name: 'role', label: 'Role', type: 'select', required: true, options: [['customer', ROLE_LABELS.customer], ...STAFF_ROLES.map((r): [string, string] => [r, ROLE_LABELS[r]])] },
+          { name: 'name', label: 'Name', required: true }, { name: 'phone', label: 'Phone', required: true }, { name: 'email', label: 'Email', type: 'email', required: true },
+          { name: 'salary', label: 'Monthly salary (staff only)', type: 'number' },
+        ]}
+        submit={addUser} />}
       <Tabs<Tab> tabs={['Accounts', 'Audit log']} value={tab} onChange={setTab} />
       {tab === 'Accounts' ? <Table title="Users" rows={users.rows} loading={users.loading} error={users.error} columns={[
         col('Name', 'name'), col('Email', 'email'),

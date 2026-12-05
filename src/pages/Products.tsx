@@ -15,14 +15,14 @@ function VariantEditor({ rows, onChange }: { rows: Record<string, any>[]; onChan
   };
   return (
     <fieldset className="variants">
-      <legend>Colours and sizes (each is stocked separately)</legend>
+      <legend>Colours and sizes: only the sale price is required</legend>
       <div className="scroll"><table>
         <thead><tr>{HEAD.map(([k, l]) => <th key={k}>{l}</th>)}<th /></tr></thead>
         <tbody>{rows.map((v, i) => (
           <tr key={v.id || i}>
             {HEAD.map(([k, l, type]) => (
               <td key={k}>{k === 'openingQty' && v.id ? <small>{v.qty} in stock</small> :
-                <input className="mini" aria-label={l} type={type} min={0} required={k === 'sellingPrice' || k === 'purchasePrice'} value={v[k] ?? ''} onChange={(e) => onChange(rows.map((x, j) => (j === i ? { ...x, [k]: e.target.value } : x)))} />}</td>
+                <input className="mini" aria-label={l} type={type} min={0} required={k === 'sellingPrice'} value={v[k] ?? ''} onChange={(e) => onChange(rows.map((x, j) => (j === i ? { ...x, [k]: e.target.value } : x)))} />}</td>
             ))}
             <td>{!v.id && rows.length > 1 && <button type="button" className="icon" aria-label="Remove row" onClick={() => onChange(rows.filter((_, j) => j !== i))}><Trash2 size={14} /></button>}</td>
           </tr>
@@ -64,8 +64,8 @@ export default function Products() {
   const total = (id: string, key: string) => mine(id).reduce((s, v) => s + (v[key] ?? 0), 0);
 
   const fields: Field[] = [
-    { name: 'name', label: 'Product name', required: true }, { name: 'designNumber', label: 'Design number', required: true }, { name: 'designName', label: 'Design name' },
-    { name: 'category', label: 'Category', type: 'select', options: settings.categories, required: true }, { name: 'brand', label: 'Brand' }, { name: 'fabric', label: 'Fabric' },
+    { name: 'name', label: 'Product name', required: true }, { name: 'designNumber', label: 'Design number', hint: 'Optional: filled automatically' }, { name: 'designName', label: 'Design name' },
+    { name: 'category', label: 'Category', type: 'select', options: settings.categories }, { name: 'brand', label: 'Brand' }, { name: 'fabric', label: 'Fabric' },
     { name: 'collection', label: 'Collection / season' }, { name: 'supplierId', label: 'Supplier', type: 'select', options: suppliers.rows.map((s) => [s.id, s.name]) },
     { name: 'image', label: 'Product image', type: 'file', accept: 'image/*' }, { name: 'description', label: 'Description', type: 'textarea' },
   ];
@@ -76,11 +76,11 @@ export default function Products() {
   const importCsv = (file: File) => run(async () => {
     const grouped = new Map<string, any>();
     for (const r of parseCsv(await file.text())) {
-      if (!r.designNumber || !r.name || !r.category) throw new Error('Every row needs designNumber, name and category');
-      if (products.rows.some((p) => p.designNumber.toLowerCase() === r.designNumber.toLowerCase())) throw new Error(`Design ${r.designNumber} already exists`);
-      const p = grouped.get(r.designNumber) ?? { name: r.name, designNumber: r.designNumber, category: r.category, fabric: r.fabric, brand: r.brand, variants: [] };
+      if (!r.name) throw new Error('Every row needs a name');
+      if (r.designNumber && products.rows.some((p) => p.designNumber.toLowerCase() === r.designNumber.toLowerCase())) throw new Error(`Design ${r.designNumber} already exists`);
+      const p = grouped.get(r.designNumber || r.name) ?? { name: r.name, designNumber: r.designNumber, category: r.category, fabric: r.fabric, brand: r.brand, variants: [] };
       p.variants.push({ color: r.color, size: r.size, barcode: r.barcode, purchasePrice: r.purchasePrice || 0, sellingPrice: r.sellingPrice || 0, wholesalePrice: r.wholesalePrice || 0, minStock: r.minStock || 0, openingQty: r.openingQty || 0 });
-      grouped.set(r.designNumber, p);
+      grouped.set(r.designNumber || r.name, p);
     }
     const all = [...grouped.values()];
     if (!all.length) throw new Error('The file has no rows');

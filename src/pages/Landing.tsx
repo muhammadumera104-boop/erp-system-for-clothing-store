@@ -2,6 +2,7 @@ import { ArrowRight, Boxes, Receipt, Scissors, ShoppingBag, UsersRound, Wallet }
 import { lazy, Suspense, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { PrefButtons } from '../components/Layout';
+import { Showcase } from '../components/Showcase';
 
 const Scene = lazy(() => import('../three/Scene'));
 
@@ -45,6 +46,7 @@ export default function Landing() {
           <Link to="/login/customer" className="btn line">I am a customer</Link>
         </div>
       </section>
+      <Showcase />
       <section className="band">
         <h2 className="reveal">Cut from one cloth</h2>
         <p className="reveal">A sale updates the stock, the customer’s khata, the cash drawer and the profit report together, or not at all.</p>
@@ -57,7 +59,7 @@ export default function Landing() {
       <section className="band" id="portals">
         <h2 className="reveal">Three doors</h2>
         <div className="portals">
-          {[['admin', 'Owner', 'Full control: sales, accounts, payroll, users and settings.'], ['staff', 'Employee', 'Billing, stock or tailoring according to your role, plus your own attendance and salary.'], ['customer', 'Customer', 'Your invoices, balance, alterations and returns.']].map(([key, title, text]) => (
+          {[['admin', 'Owner', 'Full control: sales, accounts, payroll, users and settings.'], ['staff', 'Employee', 'Billing, stock or tailoring according to your role, plus your own attendance and salary.'], ['customer', 'Customer', 'Your payment due and your purchase history.']].map(([key, title, text]) => (
             <Link key={key} to={`/login/${key}`} className="portal reveal" onPointerMove={tilt} onPointerLeave={flat}>
               <div className="face"><h3>{title}</h3><p>{text}</p><span>Sign in <ArrowRight size={15} /></span></div>
             </Link>

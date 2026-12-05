@@ -22,7 +22,7 @@ export const variant = z.object({
   minStock: amount.default(0), openingQty: z.coerce.number().int().min(0).default(0),
 });
 export const product = z.object({
-  id: id.optional(), name: req, designNumber: req, designName: text, category: req, brand: text, fabric: text,
+  id: id.optional(), name: req, designNumber: text, designName: text, category: text, brand: text, fabric: text,
   collection: text, supplierId: text, supplierName: text, description: text,
   imageUrl: z.string().max(2000).default(''), status: z.enum(['active', 'archived']).default('active'),
   variants: z.array(variant).max(100),

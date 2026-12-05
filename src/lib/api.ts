@@ -6,7 +6,8 @@ export const newRequestId = (): string => crypto.randomUUID();
 
 /** Runs a server function: Cloud Functions emulator locally, the Vercel function when live. */
 export async function call<T = any>(name: 'erp' | 'session' | 'updateMyProfile' | 'uploadSignature', data: object): Promise<T> {
-  if (emulated) return (await httpsCallable(functions, name, { timeout: 120000 })(data)).data as T;
+  // JSON round-trip: drops empty (undefined) fields as the live request does; the callable SDK would send null.
+  if (emulated) return (await httpsCallable(functions, name, { timeout: 120000 })(JSON.parse(JSON.stringify(data)))).data as T;
   const token = await auth.currentUser?.getIdToken();
   const res = await fetch('/api/rpc', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token ?? ''}` }, body: JSON.stringify({ name, data }) })
     .catch(() => { throw new Error('Cannot reach the server. Check your internet connection.'); });

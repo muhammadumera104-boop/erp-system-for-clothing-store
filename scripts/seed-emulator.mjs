@@ -56,5 +56,16 @@ await cashier.session();
 const customer = client('customer');
 await createUserWithEmailAndPassword(customer.auth, 'customer@example.test', PASSWORD);
 await customer.session({ name: 'Sara Khan', phone: '03110000000' });
+// Sample wholesale story: one design in seven colours, one buyer with a payment still due.
+const ramsha = await admin.call('saveProduct', { name: 'Ramsha', collection: 'KA collection', category: "Women's Suits", imageUrl: '/designs/mustard.webp',
+  variants: ['Mustard', 'Mauve', 'Beige', 'Navy', 'Brown', 'Red', 'Teal'].map((color) => ({ color, purchasePrice: 1800, sellingPrice: 2600, minStock: 5, openingQty: 40 })) });
+const buyer = { id: customer.auth.currentUser.uid }; // Sara Khan, so the same story shows in the customer portal
+await admin.call('addKhataEntry', { customerId: buyer.id, type: 'purchase', date: '2026-10-05', amount: 45000, description: 'Old bill (sample)' });
+await admin.call('addKhataEntry', { customerId: buyer.id, type: 'payment', date: '2026-10-20', amount: 20000, description: 'Cash received (sample)' });
+const { getFirestore, collection, connectFirestoreEmulator, getDocs, query, where } = await import('firebase/firestore');
+const db = getFirestore(admin.auth.app);
+connectFirestoreEmulator(db, '127.0.0.1', 8080);
+const colours = (await getDocs(query(collection(db, 'product_variants'), where('productId', '==', ramsha.id)))).docs.map((d) => d.id);
+await admin.call('createSale', { customerId: buyer.id, items: colours.map((variantId) => ({ variantId, qty: 5 })), payments: [{ method: 'cash', amount: 50000 }] });
 console.log('Seeded demo data into the emulator.');
 process.exit(0);
