@@ -17,7 +17,8 @@ const uploadSignature = {
     if (kind !== 'products' && kind !== 'receipts') throw new HttpsError('invalid-argument', 'Unknown upload type');
     const profile = (await getFirestore().doc(`users/${auth.uid}`).get()).data();
     if (!profile?.active || !can(profile.role, kind === 'products' ? 'saveProduct' : 'addExpense')) throw new HttpsError('permission-denied', 'You do not have permission to upload this');
-    const { CLOUDINARY_CLOUD_NAME: cloudName, CLOUDINARY_API_KEY: apiKey, CLOUDINARY_API_SECRET: secret } = process.env;
+    // Pasted values often carry stray spaces, newlines or quotes.
+    const [cloudName, apiKey, secret] = ['CLOUD_NAME', 'API_KEY', 'API_SECRET'].map((k) => (process.env[`CLOUDINARY_${k}`] ?? '').replace(/^[\s"']+|[\s"']+$/g, ''));
     if (!cloudName || !apiKey || !secret) throw new HttpsError('failed-precondition', 'Image uploads are not configured yet');
     // Parameters must stay in alphabetical order: Cloudinary signs them that way.
     const params = { allowed_formats: 'jpg,jpeg,png,webp,pdf', folder: `erp/${kind}`, timestamp: String(Math.floor(Date.now() / 1000)) };

@@ -1408,7 +1408,7 @@ var uploadSignature = {
     if (kind !== "products" && kind !== "receipts") throw new HttpsError3("invalid-argument", "Unknown upload type");
     const profile = (await getFirestore2().doc(`users/${auth.uid}`).get()).data();
     if (!profile?.active || !can(profile.role, kind === "products" ? "saveProduct" : "addExpense")) throw new HttpsError3("permission-denied", "You do not have permission to upload this");
-    const { CLOUDINARY_CLOUD_NAME: cloudName, CLOUDINARY_API_KEY: apiKey, CLOUDINARY_API_SECRET: secret } = process.env;
+    const [cloudName, apiKey, secret] = ["CLOUD_NAME", "API_KEY", "API_SECRET"].map((k) => (process.env[`CLOUDINARY_${k}`] ?? "").replace(/^[\s"']+|[\s"']+$/g, ""));
     if (!cloudName || !apiKey || !secret) throw new HttpsError3("failed-precondition", "Image uploads are not configured yet");
     const params = { allowed_formats: "jpg,jpeg,png,webp,pdf", folder: `erp/${kind}`, timestamp: String(Math.floor(Date.now() / 1e3)) };
     const signature = createHash("sha1").update(Object.entries(params).map(([k, v]) => `${k}=${v}`).join("&") + secret).digest("hex");
